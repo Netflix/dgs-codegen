@@ -76,6 +76,12 @@ class Kotlin2CodeGenTest {
                                 )
                             }
 
+                            "inputWithDefaultMap" -> {
+                                mapOf(
+                                    "JSON" to "kotlin.collections.Map<kotlin.String, kotlin.Any?>",
+                                )
+                            }
+
                             else -> {
                                 emptyMap()
                             }
