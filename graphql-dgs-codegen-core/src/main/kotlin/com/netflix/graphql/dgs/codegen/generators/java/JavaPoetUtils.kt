@@ -326,15 +326,28 @@ internal class JavaDocEscaper {
     private val escapedDescriptions = mutableMapOf<String, String>()
 
     fun escape(description: String): String = escapedDescriptions.getOrPut(description) { description.escapeJavaDocComparisons() }
+
+    /** Escape a comment generated from directives, keeping the generator's own leading `@deprecated` tag. */
+    fun escapeDirectiveComment(comment: String): String =
+        if (comment.startsWith(deprecatedTagPrefix)) {
+            deprecatedTagPrefix + escape(comment.removePrefix(deprecatedTagPrefix))
+        } else {
+            escape(comment)
+        }
+
+    private companion object {
+        const val deprecatedTagPrefix = "@deprecated "
+    }
 }
 
 /** Preserve Javadoc markup while escaping prose that would break doclint or end the Java comment. */
 internal fun String.escapeJavaDocComparisons(): String {
-    if (none { it == '<' || it == '&' || it == '\\' } && !contains("*/")) return this
+    if (none { it == '<' || it == '&' || it == '\\' || it == '@' } && !contains("*/")) return this
 
     val escaped =
         buildString(length) {
             var offset = 0
+            var atLineStart = true
             while (offset < this@escapeJavaDocComparisons.length) {
                 val end =
                     when (this@escapeJavaDocComparisons[offset]) {
@@ -344,9 +357,14 @@ internal fun String.escapeJavaDocComparisons(): String {
                 if (end > offset) {
                     append(this@escapeJavaDocComparisons.substring(offset, end).escapeInlineJavaDocSourceEscapes())
                     offset = end
+                    atLineStart = false
                 } else {
                     val character = this@escapeJavaDocComparisons[offset++]
+                    // A line-leading @ would start a block tag, so javadoc rejects unknown ones.
+                    val leadingAt = character == '@' && atLineStart
+                    if (character == '\n' || character == '\r') atLineStart = true else if (!character.isWhitespace()) atLineStart = false
                     when {
+                        leadingAt -> append("&#64;")
                         character == '<' -> append("&lt;")
                         character == '&' && bareJavaDocAmpersand.matchesAt(this@escapeJavaDocComparisons, offset - 1) -> append("&amp;")
                         else -> append(character)
