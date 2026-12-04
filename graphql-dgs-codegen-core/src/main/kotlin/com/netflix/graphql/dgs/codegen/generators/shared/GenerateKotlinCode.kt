@@ -144,7 +144,7 @@ private fun checkAndGetBigDecimalCodeBlock(
         when (value) {
             is StringValue -> CodeBlock.of("%L", "java.math.BigDecimal(\"${value.value}\")")
             is IntValue -> CodeBlock.of("%L", "java.math.BigDecimal(${value.value})")
-            is FloatValue -> CodeBlock.of("%L", "java.math.BigDecimal(${value.value})")
+            is FloatValue -> CodeBlock.of("%L", "java.math.BigDecimal(\"${value.value}\")")
             else -> error("$type cannot be created from $value, expected String, Int or Float value")
         }
     } else {

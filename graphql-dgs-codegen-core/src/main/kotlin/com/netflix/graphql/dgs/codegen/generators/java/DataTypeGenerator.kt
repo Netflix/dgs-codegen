@@ -350,7 +350,7 @@ class InputTypeGenerator internal constructor(
         when (value) {
             is StringValue -> CodeBlock.of("new \$T(\$S)", BIG_DECIMAL, value.value)
             is IntValue -> CodeBlock.of("new \$T(\$L)", BIG_DECIMAL, value.value)
-            is FloatValue -> CodeBlock.of("new \$T(\$L)", BIG_DECIMAL, value.value)
+            is FloatValue -> CodeBlock.of("new \$T(\$S)", BIG_DECIMAL, value.value.toString())
             else -> error("$type cannot be created from $value, expected String, Int or Float value")
         }
 
