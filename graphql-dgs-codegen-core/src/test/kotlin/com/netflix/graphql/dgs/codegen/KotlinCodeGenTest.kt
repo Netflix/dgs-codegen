@@ -5004,6 +5004,7 @@ It takes a title and such.
                 minOrderValue: Decimal! = "1.1"
                 avgOrderValue: Decimal! = 1.12
                 maxOrderValue: Decimal! = 3.14e19
+                preciseOrderValue: Decimal! = 0.1234567890123456789012345
             }
             """.trimIndent()
 
@@ -5030,13 +5031,19 @@ It takes a title and such.
                 .parameters[1]
                 .defaultValue
                 .toString(),
-        ).isEqualTo("java.math.BigDecimal(1.12)")
+        ).isEqualTo("java.math.BigDecimal(\"1.12\")")
         assertThat(
             typeSpec.primaryConstructor!!
                 .parameters[2]
                 .defaultValue
                 .toString(),
-        ).isEqualTo("java.math.BigDecimal(3.14E+19)")
+        ).isEqualTo("java.math.BigDecimal(\"3.14E+19\")")
+        assertThat(
+            typeSpec.primaryConstructor!!
+                .parameters[3]
+                .defaultValue
+                .toString(),
+        ).isEqualTo("java.math.BigDecimal(\"0.1234567890123456789012345\")")
         assertCompilesKotlin(codeGenResult)
     }
 
