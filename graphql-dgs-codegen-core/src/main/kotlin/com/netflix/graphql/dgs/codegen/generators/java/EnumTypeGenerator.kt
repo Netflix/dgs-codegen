@@ -70,7 +70,7 @@ class EnumTypeGenerator(
             if (it.directives.isNotEmpty()) {
                 val (annotations, comments) = applyDirectivesJava(it.directives, config)
                 if (!comments.isNullOrBlank()) {
-                    typeSpec.addJavadoc("\$L", javaDocEscaper.escape(comments))
+                    typeSpec.addJavadoc("\$L", javaDocEscaper.escapeDirectiveComment(comments))
                 }
                 for (entry in annotations) {
                     when (SiteTarget.valueOf(entry.key)) {

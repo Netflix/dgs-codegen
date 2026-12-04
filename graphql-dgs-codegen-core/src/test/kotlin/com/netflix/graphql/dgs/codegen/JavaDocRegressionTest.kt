@@ -65,6 +65,23 @@ class JavaDocRegressionTest {
     }
 
     @Test
+    fun leadingAtSignsAreEscapedOnEveryLine() {
+        assertThat("@foo example".escapeJavaDocComparisons()).isEqualTo("&#64;foo example")
+        assertThat("first\n  @foo\n\t@bar".escapeJavaDocComparisons()).isEqualTo("first\n  &#64;foo\n\t&#64;bar")
+        assertThat("mail a@b.com {@code x} {@link Foo}".escapeJavaDocComparisons()).isEqualTo("mail a@b.com {@code x} {@link Foo}")
+    }
+
+    @Test
+    fun leadingAtSignDoesNotBreakJavaDoc() {
+        val schema = "type Example { \"\"\"@foo example\n  @bar more\"\"\" value: String }"
+        val result =
+            CodeGen(CodeGenConfig(schemas = setOf(schema), packageName = "example", addGeneratedAnnotation = false)).generate()
+        val docs = generateJavaDoc(result)
+
+        assertThat(Files.readString(docs.resolve("example/types/Example.html"))).contains("&#64;foo example", "&#64;bar more")
+    }
+
+    @Test
     fun incompleteMarkupDoesNotHideComparisons() {
         assertThat("{@code a < b".escapeJavaDocComparisons()).isEqualTo("{@code a &lt; b")
         assertThat("<!-- a < b".escapeJavaDocComparisons()).isEqualTo("&lt;!-- a &lt; b")
