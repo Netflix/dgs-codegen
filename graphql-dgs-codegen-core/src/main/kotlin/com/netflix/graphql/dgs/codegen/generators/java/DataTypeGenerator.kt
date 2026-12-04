@@ -247,12 +247,7 @@ class InputTypeGenerator internal constructor(
             LOCALE -> localeCodeBlock(value, type)
             JAVA_URI -> uriCodeBlock(value, type)
             ClassName.LONG.box() -> longCodeBlock(value, type)
-            else ->
-                if (value is ObjectValue && type.isMapLike) {
-                    mapCodeBlock(value, type, inputTypeDefinitions)
-                } else {
-                    defaultCodeBlock(value, type, inputTypeDefinitions)
-                }
+            else -> defaultCodeBlock(value, type, inputTypeDefinitions)
         }
 
     private fun defaultCodeBlock(
@@ -299,6 +294,10 @@ class InputTypeGenerator internal constructor(
                         ),
                     )
                 }
+            }
+
+            is ObjectValue if type.isMapLike -> {
+                mapCodeBlock(value, type, inputTypeDefinitions)
             }
 
             is ObjectValue -> {
