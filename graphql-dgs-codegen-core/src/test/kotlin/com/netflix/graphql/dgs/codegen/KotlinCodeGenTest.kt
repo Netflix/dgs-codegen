@@ -31,6 +31,7 @@ import org.junit.jupiter.api.extension.ExtensionContext
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.*
 import org.junit.jupiter.params.provider.Arguments.arguments
+import java.net.URLClassLoader
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.stream.Stream
@@ -5101,7 +5102,12 @@ It takes a title and such.
         assertThat(metadataParam.type.toString()).isEqualTo("kotlin.collections.Map<kotlin.String, kotlin.Any?>?")
         assertThat(metadataParam.defaultValue.toString()).isEqualTo("emptyMap()")
 
-        assertCompilesKotlin(generatedResult)
+        val buildDir = assertCompilesKotlin(generatedResult)
+        URLClassLoader(arrayOf(buildDir.toUri().toURL()), javaClass.classLoader).use { loader ->
+            val movieClass = loader.loadClass("$TYPES_PACKAGE_NAME.Movie")
+            val movie = movieClass.getConstructor().newInstance()
+            assertThat(movieClass.getMethod("getMetadata").invoke(movie)).isEqualTo(emptyMap<String, Any>())
+        }
     }
 
     @Test
@@ -5140,7 +5146,20 @@ It takes a title and such.
                 """"director" to mapOf("name" to "Ridley Scott"))""",
         )
 
-        assertCompilesKotlin(generatedResult)
+        val expectedMetadata =
+            mapOf(
+                "title" to "Alien",
+                "year" to 1979,
+                "rating" to null,
+                "tags" to listOf("sci-fi"),
+                "director" to mapOf("name" to "Ridley Scott"),
+            )
+        val buildDir = assertCompilesKotlin(generatedResult)
+        URLClassLoader(arrayOf(buildDir.toUri().toURL()), javaClass.classLoader).use { loader ->
+            val movieClass = loader.loadClass("$TYPES_PACKAGE_NAME.Movie")
+            val movie = movieClass.getConstructor().newInstance()
+            assertThat(movieClass.getMethod("getMetadata").invoke(movie)).isEqualTo(expectedMetadata)
+        }
     }
 
     @Test
@@ -5175,7 +5194,13 @@ It takes a title and such.
         assertThat(ctorSpec.parameters[0].defaultValue.toString()).isEqualTo("""mutableMapOf("title" to "Alien")""")
         assertThat(ctorSpec.parameters[1].defaultValue.toString()).isEqualTo("mutableMapOf()")
 
-        assertCompilesKotlin(generatedResult)
+        val buildDir = assertCompilesKotlin(generatedResult)
+        URLClassLoader(arrayOf(buildDir.toUri().toURL()), javaClass.classLoader).use { loader ->
+            val movieClass = loader.loadClass("$TYPES_PACKAGE_NAME.Movie")
+            val movie = movieClass.getConstructor().newInstance()
+            assertThat(movieClass.getMethod("getMetadata").invoke(movie)).isEqualTo(mapOf("title" to "Alien"))
+            assertThat(movieClass.getMethod("getTags").invoke(movie)).isEqualTo(emptyMap<String, Any>())
+        }
     }
 
     @Test
@@ -5211,7 +5236,12 @@ It takes a title and such.
         assertThat(metadataParam.name).isEqualTo("metadata")
         assertThat(metadataParam.defaultValue.toString()).isEqualTo("""listOf(emptyMap(), mapOf("title" to "Alien"))""")
 
-        assertCompilesKotlin(generatedResult)
+        val buildDir = assertCompilesKotlin(generatedResult)
+        URLClassLoader(arrayOf(buildDir.toUri().toURL()), javaClass.classLoader).use { loader ->
+            val movieClass = loader.loadClass("$TYPES_PACKAGE_NAME.Movie")
+            val movie = movieClass.getConstructor().newInstance()
+            assertThat(movieClass.getMethod("getMetadata").invoke(movie)).isEqualTo(listOf(emptyMap(), mapOf("title" to "Alien")))
+        }
     }
 
     @Test

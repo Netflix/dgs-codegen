@@ -6811,11 +6811,23 @@ It takes a title and such.
             assertThat(metadataField.initializer().toString()).isEqualTo("java.util.Collections.emptyMap()")
         }
 
-        assertCompilesJava(codeGenResult)
+        val movieClass = assertCompilesJava(codeGenResult).toClassLoader().loadClass("$TYPES_PACKAGE_NAME.Movie")
+        val movie = movieClass.getConstructor().newInstance()
+        val builtMovie = movieClass.getMethod("newBuilder").invoke(null).let { it.javaClass.getMethod("build").invoke(it) }
+        assertThat(movieClass.getMethod("getMetadata").invoke(movie)).isEqualTo(emptyMap<String, Any>())
+        assertThat(movieClass.getMethod("getMetadata").invoke(builtMovie)).isEqualTo(emptyMap<String, Any>())
+
+        val overriddenMovie =
+            movieClass.getMethod("newBuilder").invoke(null).let {
+                it.javaClass.getMethod("metadata", Map::class.java).invoke(it, mapOf("title" to "Alien"))
+                it.javaClass.getMethod("build").invoke(it)
+            }
+        assertThat(movieClass.getMethod("getMetadata").invoke(overriddenMovie)).isEqualTo(mapOf("title" to "Alien"))
     }
 
-    @Test
-    fun `The default object value for a scalar mapped to Map should result in a populated map`() {
+    @ParameterizedTest
+    @ValueSource(booleans = [true, false])
+    fun `The default object value for a scalar mapped to Map should result in a populated map`(trackInputFieldSet: Boolean) {
         val schema =
             """
             scalar JSON
@@ -6831,6 +6843,7 @@ It takes a title and such.
                     schemas = setOf(schema),
                     packageName = BASE_PACKAGE_NAME,
                     typeMapping = mapOf("JSON" to "java.util.Map<String, Object>"),
+                    trackInputFieldSet = trackInputFieldSet,
                 ),
             ).generate()
         val dataTypes = codeGenResult.javaDataTypes
@@ -6842,17 +6855,34 @@ It takes a title and such.
 
         val metadataField = fields[0]
         assertThat(metadataField.name()).isEqualTo("metadata")
-        assertThat(metadataField.initializer().toString()).isEqualTo(
+        val mapInitializer =
             "new java.util.LinkedHashMap<java.lang.String, java.lang.Object>()" +
                 """{{put("title", "Alien");put("year", 1979);put("rating", null);put("tags", java.util.Arrays.asList("sci-fi"));""" +
-                """put("director", new java.util.LinkedHashMap<java.lang.String, java.lang.Object>(){{put("name", "Ridley Scott");}});}}""",
-        )
+                """put("director", new java.util.LinkedHashMap<java.lang.String, java.lang.Object>(){{put("name", "Ridley Scott");}});}}"""
+        if (trackInputFieldSet) {
+            assertThat(metadataField.initializer().toString()).isEqualTo("Optional.of($mapInitializer)")
+        } else {
+            assertThat(metadataField.initializer().toString()).isEqualTo(mapInitializer)
+        }
 
-        assertCompilesJava(codeGenResult)
+        val expectedMetadata =
+            mapOf(
+                "title" to "Alien",
+                "year" to 1979,
+                "rating" to null,
+                "tags" to listOf("sci-fi"),
+                "director" to mapOf("name" to "Ridley Scott"),
+            )
+        val movieClass = assertCompilesJava(codeGenResult).toClassLoader().loadClass("$TYPES_PACKAGE_NAME.Movie")
+        val movie = movieClass.getConstructor().newInstance()
+        val builtMovie = movieClass.getMethod("newBuilder").invoke(null).let { it.javaClass.getMethod("build").invoke(it) }
+        assertThat(movieClass.getMethod("getMetadata").invoke(movie)).isEqualTo(expectedMetadata)
+        assertThat(movieClass.getMethod("getMetadata").invoke(builtMovie)).isEqualTo(expectedMetadata)
     }
 
-    @Test
-    fun `The default list value should support objects for a scalar mapped to Map`() {
+    @ParameterizedTest
+    @ValueSource(booleans = [true, false])
+    fun `The default list value should support objects for a scalar mapped to Map`(trackInputFieldSet: Boolean) {
         val schema =
             """
             scalar JSON
@@ -6868,6 +6898,7 @@ It takes a title and such.
                     schemas = setOf(schema),
                     packageName = BASE_PACKAGE_NAME,
                     typeMapping = mapOf("JSON" to "java.util.Map<String, Object>"),
+                    trackInputFieldSet = trackInputFieldSet,
                 ),
             ).generate()
         val dataTypes = codeGenResult.javaDataTypes
@@ -6879,12 +6910,20 @@ It takes a title and such.
 
         val metadataField = fields[0]
         assertThat(metadataField.name()).isEqualTo("metadata")
-        assertThat(metadataField.initializer().toString()).isEqualTo(
+        val listInitializer =
             "java.util.Arrays.asList(java.util.Collections.emptyMap(), " +
-                """new java.util.LinkedHashMap<java.lang.String, java.lang.Object>(){{put("title", "Alien");}})""",
-        )
+                """new java.util.LinkedHashMap<java.lang.String, java.lang.Object>(){{put("title", "Alien");}})"""
+        if (trackInputFieldSet) {
+            assertThat(metadataField.initializer().toString()).isEqualTo("Optional.of($listInitializer)")
+        } else {
+            assertThat(metadataField.initializer().toString()).isEqualTo(listInitializer)
+        }
 
-        assertCompilesJava(codeGenResult)
+        val movieClass = assertCompilesJava(codeGenResult).toClassLoader().loadClass("$TYPES_PACKAGE_NAME.Movie")
+        val movie = movieClass.getConstructor().newInstance()
+        val builtMovie = movieClass.getMethod("newBuilder").invoke(null).let { it.javaClass.getMethod("build").invoke(it) }
+        assertThat(movieClass.getMethod("getMetadata").invoke(movie)).isEqualTo(listOf(emptyMap(), mapOf("title" to "Alien")))
+        assertThat(movieClass.getMethod("getMetadata").invoke(builtMovie)).isEqualTo(listOf(emptyMap(), mapOf("title" to "Alien")))
     }
 
     @Test
