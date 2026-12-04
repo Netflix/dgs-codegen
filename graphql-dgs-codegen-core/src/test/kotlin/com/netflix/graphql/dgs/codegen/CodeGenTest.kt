@@ -6775,6 +6775,182 @@ It takes a title and such.
         }.hasMessage("java.math.BigDecimal cannot be created from BooleanValue{value=true}, expected String, Int or Float value")
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = [true, false])
+    fun `The default empty object value for a scalar mapped to Map should result in an empty map`(trackInputFieldSet: Boolean) {
+        val schema =
+            """
+            scalar JSON
+
+            input Movie {
+                metadata: JSON = {}
+            }
+            """.trimIndent()
+
+        val codeGenResult =
+            CodeGen(
+                CodeGenConfig(
+                    schemas = setOf(schema),
+                    packageName = BASE_PACKAGE_NAME,
+                    typeMapping = mapOf("JSON" to "java.util.Map<String, Object>"),
+                    trackInputFieldSet = trackInputFieldSet,
+                ),
+            ).generate()
+        val dataTypes = codeGenResult.javaDataTypes
+
+        assertThat(dataTypes).hasSize(1)
+
+        val fields = dataTypes[0].typeSpec().fieldSpecs()
+        assertThat(fields).hasSize(1)
+
+        val metadataField = fields[0]
+        assertThat(metadataField.name()).isEqualTo("metadata")
+        if (trackInputFieldSet) {
+            assertThat(metadataField.initializer().toString()).isEqualTo("Optional.of(java.util.Collections.emptyMap())")
+        } else {
+            assertThat(metadataField.initializer().toString()).isEqualTo("java.util.Collections.emptyMap()")
+        }
+
+        val movieClass = assertCompilesJava(codeGenResult).toClassLoader().loadClass("$TYPES_PACKAGE_NAME.Movie")
+        val movie = movieClass.getConstructor().newInstance()
+        val builtMovie = movieClass.getMethod("newBuilder").invoke(null).let { it.javaClass.getMethod("build").invoke(it) }
+        assertThat(movieClass.getMethod("getMetadata").invoke(movie)).isEqualTo(emptyMap<String, Any>())
+        assertThat(movieClass.getMethod("getMetadata").invoke(builtMovie)).isEqualTo(emptyMap<String, Any>())
+
+        val overriddenMovie =
+            movieClass.getMethod("newBuilder").invoke(null).let {
+                it.javaClass.getMethod("metadata", Map::class.java).invoke(it, mapOf("title" to "Alien"))
+                it.javaClass.getMethod("build").invoke(it)
+            }
+        assertThat(movieClass.getMethod("getMetadata").invoke(overriddenMovie)).isEqualTo(mapOf("title" to "Alien"))
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = [true, false])
+    fun `The default object value for a scalar mapped to Map should result in a populated map`(trackInputFieldSet: Boolean) {
+        val schema =
+            """
+            scalar JSON
+
+            input Movie {
+                metadata: JSON = {title: "Alien", year: 1979, rating: null, tags: ["sci-fi"], director: {name: "Ridley Scott"}}
+            }
+            """.trimIndent()
+
+        val codeGenResult =
+            CodeGen(
+                CodeGenConfig(
+                    schemas = setOf(schema),
+                    packageName = BASE_PACKAGE_NAME,
+                    typeMapping = mapOf("JSON" to "java.util.Map<String, Object>"),
+                    trackInputFieldSet = trackInputFieldSet,
+                ),
+            ).generate()
+        val dataTypes = codeGenResult.javaDataTypes
+
+        assertThat(dataTypes).hasSize(1)
+
+        val fields = dataTypes[0].typeSpec().fieldSpecs()
+        assertThat(fields).hasSize(1)
+
+        val metadataField = fields[0]
+        assertThat(metadataField.name()).isEqualTo("metadata")
+        val mapInitializer =
+            "new java.util.LinkedHashMap<java.lang.String, java.lang.Object>()" +
+                """{{put("title", "Alien");put("year", 1979);put("rating", null);put("tags", java.util.Arrays.asList("sci-fi"));""" +
+                """put("director", new java.util.LinkedHashMap<java.lang.String, java.lang.Object>(){{put("name", "Ridley Scott");}});}}"""
+        if (trackInputFieldSet) {
+            assertThat(metadataField.initializer().toString()).isEqualTo("Optional.of($mapInitializer)")
+        } else {
+            assertThat(metadataField.initializer().toString()).isEqualTo(mapInitializer)
+        }
+
+        val expectedMetadata =
+            mapOf(
+                "title" to "Alien",
+                "year" to 1979,
+                "rating" to null,
+                "tags" to listOf("sci-fi"),
+                "director" to mapOf("name" to "Ridley Scott"),
+            )
+        val movieClass = assertCompilesJava(codeGenResult).toClassLoader().loadClass("$TYPES_PACKAGE_NAME.Movie")
+        val movie = movieClass.getConstructor().newInstance()
+        val builtMovie = movieClass.getMethod("newBuilder").invoke(null).let { it.javaClass.getMethod("build").invoke(it) }
+        assertThat(movieClass.getMethod("getMetadata").invoke(movie)).isEqualTo(expectedMetadata)
+        assertThat(movieClass.getMethod("getMetadata").invoke(builtMovie)).isEqualTo(expectedMetadata)
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = [true, false])
+    fun `The default list value should support objects for a scalar mapped to Map`(trackInputFieldSet: Boolean) {
+        val schema =
+            """
+            scalar JSON
+
+            input Movie {
+                metadata: [JSON] = [{}, {title: "Alien"}]
+            }
+            """.trimIndent()
+
+        val codeGenResult =
+            CodeGen(
+                CodeGenConfig(
+                    schemas = setOf(schema),
+                    packageName = BASE_PACKAGE_NAME,
+                    typeMapping = mapOf("JSON" to "java.util.Map<String, Object>"),
+                    trackInputFieldSet = trackInputFieldSet,
+                ),
+            ).generate()
+        val dataTypes = codeGenResult.javaDataTypes
+
+        assertThat(dataTypes).hasSize(1)
+
+        val fields = dataTypes[0].typeSpec().fieldSpecs()
+        assertThat(fields).hasSize(1)
+
+        val metadataField = fields[0]
+        assertThat(metadataField.name()).isEqualTo("metadata")
+        val listInitializer =
+            "java.util.Arrays.asList(java.util.Collections.emptyMap(), " +
+                """new java.util.LinkedHashMap<java.lang.String, java.lang.Object>(){{put("title", "Alien");}})"""
+        if (trackInputFieldSet) {
+            assertThat(metadataField.initializer().toString()).isEqualTo("Optional.of($listInitializer)")
+        } else {
+            assertThat(metadataField.initializer().toString()).isEqualTo(listInitializer)
+        }
+
+        val movieClass = assertCompilesJava(codeGenResult).toClassLoader().loadClass("$TYPES_PACKAGE_NAME.Movie")
+        val movie = movieClass.getConstructor().newInstance()
+        val builtMovie = movieClass.getMethod("newBuilder").invoke(null).let { it.javaClass.getMethod("build").invoke(it) }
+        assertThat(movieClass.getMethod("getMetadata").invoke(movie)).isEqualTo(listOf(emptyMap(), mapOf("title" to "Alien")))
+        assertThat(movieClass.getMethod("getMetadata").invoke(builtMovie)).isEqualTo(listOf(emptyMap(), mapOf("title" to "Alien")))
+    }
+
+    @Test
+    fun `Codegen should fail with nice message given object default value for a scalar not mapped to Map`() {
+        val schema =
+            """
+            scalar JSON
+
+            input Movie {
+                metadata: JSON = {}
+            }
+            """.trimIndent()
+
+        assertThatThrownBy {
+            CodeGen(
+                CodeGenConfig(
+                    schemas = setOf(schema),
+                    packageName = BASE_PACKAGE_NAME,
+                    typeMapping = mapOf("JSON" to "com.fasterxml.jackson.databind.JsonNode"),
+                ),
+            ).generate()
+        }.hasMessage(
+            "com.fasterxml.jackson.databind.JsonNode cannot be created from ObjectValue{objectFields=[]}, " +
+                "expected an input type or a Map",
+        )
+    }
+
     @Test
     fun `Codegen should generate class implementing interface provided in extended type`() {
         val schema =
