@@ -277,7 +277,8 @@ class DocGenerator internal constructor(
         }
 
         if (typeDef is EnumTypeDefinition) {
-            return EnumValue(typeDef.enumValueDefinitions.random().name)
+            // Use the first declared value so the generated examples are the same on every build
+            return typeDef.enumValueDefinitions.firstOrNull()?.let { EnumValue(it.name) } ?: NullValue.of()
         } else if (typeDef is InputObjectTypeDefinition) {
             return ObjectValue(typeDef.inputValueDefinitions.map { ObjectField(it.name, getMockGQLValue(it.type)) })
         }

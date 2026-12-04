@@ -6238,6 +6238,49 @@ It takes a title and such.
     }
 
     @Test
+    fun `Generated documentation uses the first enum value in examples`() {
+        val schema =
+            """
+            type Query {
+                search(color: Color!, filter: SearchFilter): [String]
+            }
+
+            input SearchFilter {
+                shade: Color
+            }
+
+            enum Color {
+                RED
+                BLUE
+                GREEN
+                YELLOW
+                ORANGE
+                PURPLE
+                BLACK
+                WHITE
+            }
+            """.trimIndent()
+
+        // Generate several times: the docs must come out the same on every run
+        val docs =
+            (1..20).map {
+                val result =
+                    CodeGen(
+                        CodeGenConfig(
+                            schemas = setOf(schema),
+                            packageName = BASE_PACKAGE_NAME,
+                            generateDocs = true,
+                        ),
+                    ).generate()
+                assertThat(result.docFiles).hasSize(1)
+                StringBuilder().also { result.docFiles[0].writeTo(it) }.toString()
+            }
+
+        assertThat(docs.toSet()).hasSize(1)
+        assertThat(docs[0]).contains("search(color: RED, filter: {shade : RED})")
+    }
+
+    @Test
     fun `Supports typeMapping for union types`() {
         val schema =
             """
