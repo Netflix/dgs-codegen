@@ -329,14 +329,14 @@ internal class JavaDocEscaper {
 
     /** Escape a comment generated from directives, keeping the generator's own leading `@deprecated` tag. */
     fun escapeDirectiveComment(comment: String): String =
-        if (comment.startsWith(deprecatedTagPrefix)) {
-            deprecatedTagPrefix + escape(comment.removePrefix(deprecatedTagPrefix))
+        if (comment.startsWith(DEPRECATED_TAG_PREFIX)) {
+            DEPRECATED_TAG_PREFIX + escape(comment.removePrefix(DEPRECATED_TAG_PREFIX))
         } else {
             escape(comment)
         }
 
     private companion object {
-        const val deprecatedTagPrefix = "@deprecated "
+        const val DEPRECATED_TAG_PREFIX = "@deprecated "
     }
 }
 
@@ -362,7 +362,11 @@ internal fun String.escapeJavaDocComparisons(): String {
                     val character = this@escapeJavaDocComparisons[offset++]
                     // A line-leading @ would start a block tag, so javadoc rejects unknown ones.
                     val leadingAt = character == '@' && atLineStart
-                    if (character == '\n' || character == '\r') atLineStart = true else if (!character.isWhitespace()) atLineStart = false
+                    if (character == '\n' || character == '\r') {
+                        atLineStart = true
+                    } else if (!character.isWhitespace()) {
+                        atLineStart = false
+                    }
                     when {
                         leadingAt -> append("&#64;")
                         character == '<' -> append("&lt;")
