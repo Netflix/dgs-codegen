@@ -155,6 +155,37 @@ class ClientProjectionCollisionTest {
             .contains("return \"Result\";")
     }
 
+    // Up to 8.9.0 both fields mapped to one query class and only the last field's class reached disk
+    @ParameterizedTest(name = "{0}, {1}")
+    @MethodSource("sameOperationCases")
+    fun `generates a query class for each field when field names capitalize alike`(
+        language: Language,
+        caseName: String,
+        schema: String,
+        expectedMethod: String,
+        displacedMethod: String,
+        @TempDir outputDir: Path,
+    ) {
+        val operation = caseName.substringBefore(',')
+        // Without a Query field named result, the second field already gets the Mutation or Subscription suffix
+        val fullSchema = if (operation == "Query") schema else "type Query { result: A } $schema"
+        val (firstField, lastField) = if (expectedMethod == "aOnly") "result" to "Result" else "Result" to "result"
+        val legacyName = "ResultGraphQL$operation"
+
+        val result = generate(fullSchema, language)
+        assertThat(result.javaQueryTypes.map { it.typeSpec().name() }.filter { it.startsWith(legacyName) })
+            .containsExactlyInAnyOrder(legacyName, "${legacyName}2")
+        assertThat(operationName(result, legacyName)).isEqualTo(lastField)
+        assertThat(operationName(result, "${legacyName}2")).isEqualTo(firstField)
+        // Subscription's generated data type has duplicate getResult() methods for these two schema fields.
+        if (operation != "Subscription") assertCompilesJava(result)
+
+        generateToDisk(fullSchema, language, outputDir)
+        val clientDir = outputDir.resolve("com/netflix/test/client")
+        assertThat(clientDir.resolve("$legacyName.java")).content().contains("return \"$lastField\";")
+        assertThat(clientDir.resolve("${legacyName}2.java")).content().contains("return \"$firstField\";")
+    }
+
     @ParameterizedTest
     @EnumSource(Language::class)
     fun `operation extensions preserve the last definition's legacy root`(
@@ -417,6 +448,19 @@ class ClientProjectionCollisionTest {
             ),
         ).generate()
     }
+
+    private fun operationName(
+        codeGenResult: CodeGenResult,
+        className: String,
+    ): String? =
+        codeGenResult.javaQueryTypes
+            .single { it.typeSpec().name() == className }
+            .typeSpec()
+            .methodSpecs()
+            .single { it.name() == "getOperationName" }
+            .code()
+            .toString()
+            .let { Regex("return \"(.*)\";").find(it)?.groupValues?.get(1) }
 
     // single() also fails if two operations emit the same class name, which is how the collision used to surface
     private fun rootProjectionMethods(
