@@ -31,6 +31,7 @@ import org.junit.jupiter.api.extension.ExtensionContext
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.*
 import org.junit.jupiter.params.provider.Arguments.arguments
+import java.net.URLClassLoader
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.stream.Stream
@@ -5065,6 +5066,208 @@ It takes a title and such.
                 ),
             ).generate()
         }.hasMessage("java.math.BigDecimal cannot be created from BooleanValue{value=true}, expected String, Int or Float value")
+    }
+
+    @Test
+    fun `The default empty object value for a scalar mapped to Map should result in an empty map`() {
+        val schema =
+            """
+            scalar JSON
+
+            input Movie {
+                metadata: JSON = {}
+            }
+            """.trimIndent()
+
+        val generatedResult =
+            CodeGen(
+                CodeGenConfig(
+                    schemas = setOf(schema),
+                    packageName = BASE_PACKAGE_NAME,
+                    language = Language.KOTLIN,
+                    typeMapping = mapOf("JSON" to "Map<String, Any?>"),
+                ),
+            ).generate()
+        val dataTypes = generatedResult.kotlinDataTypes
+
+        assertThat(dataTypes).hasSize(1)
+
+        val type = dataTypes[0].members[0] as TypeSpec
+        val ctorSpec = type.primaryConstructor
+        assertThat(ctorSpec).isNotNull
+        assertThat(ctorSpec!!.parameters).hasSize(1)
+
+        val metadataParam = ctorSpec.parameters[0]
+        assertThat(metadataParam.name).isEqualTo("metadata")
+        assertThat(metadataParam.type.toString()).isEqualTo("kotlin.collections.Map<kotlin.String, kotlin.Any?>?")
+        assertThat(metadataParam.defaultValue.toString()).isEqualTo("emptyMap()")
+
+        val buildDir = assertCompilesKotlin(generatedResult)
+        URLClassLoader(arrayOf(buildDir.toUri().toURL()), javaClass.classLoader).use { loader ->
+            val movieClass = loader.loadClass("$TYPES_PACKAGE_NAME.Movie")
+            val movie = movieClass.getConstructor().newInstance()
+            assertThat(movieClass.getMethod("getMetadata").invoke(movie)).isEqualTo(emptyMap<String, Any>())
+        }
+    }
+
+    @Test
+    fun `The default object value for a scalar mapped to Map should result in a populated map`() {
+        val schema =
+            """
+            scalar JSON
+
+            input Movie {
+                metadata: JSON = {title: "Alien", year: 1979, rating: null, tags: ["sci-fi"], director: {name: "Ridley Scott"}}
+            }
+            """.trimIndent()
+
+        val generatedResult =
+            CodeGen(
+                CodeGenConfig(
+                    schemas = setOf(schema),
+                    packageName = BASE_PACKAGE_NAME,
+                    language = Language.KOTLIN,
+                    typeMapping = mapOf("JSON" to "Map<String, Any?>"),
+                ),
+            ).generate()
+        val dataTypes = generatedResult.kotlinDataTypes
+
+        assertThat(dataTypes).hasSize(1)
+
+        val type = dataTypes[0].members[0] as TypeSpec
+        val ctorSpec = type.primaryConstructor
+        assertThat(ctorSpec).isNotNull
+        assertThat(ctorSpec!!.parameters).hasSize(1)
+
+        val metadataParam = ctorSpec.parameters[0]
+        assertThat(metadataParam.name).isEqualTo("metadata")
+        assertThat(metadataParam.defaultValue.toString()).isEqualTo(
+            """mapOf("title" to "Alien", "year" to 1_979, "rating" to null, "tags" to listOf("sci-fi"), """ +
+                """"director" to mapOf("name" to "Ridley Scott"))""",
+        )
+
+        val expectedMetadata =
+            mapOf(
+                "title" to "Alien",
+                "year" to 1979,
+                "rating" to null,
+                "tags" to listOf("sci-fi"),
+                "director" to mapOf("name" to "Ridley Scott"),
+            )
+        val buildDir = assertCompilesKotlin(generatedResult)
+        URLClassLoader(arrayOf(buildDir.toUri().toURL()), javaClass.classLoader).use { loader ->
+            val movieClass = loader.loadClass("$TYPES_PACKAGE_NAME.Movie")
+            val movie = movieClass.getConstructor().newInstance()
+            assertThat(movieClass.getMethod("getMetadata").invoke(movie)).isEqualTo(expectedMetadata)
+        }
+    }
+
+    @Test
+    fun `The default object value for a scalar mapped to MutableMap should result in a mutable map`() {
+        val schema =
+            """
+            scalar JSON
+
+            input Movie {
+                metadata: JSON = {title: "Alien"}
+                tags: JSON = {}
+            }
+            """.trimIndent()
+
+        val generatedResult =
+            CodeGen(
+                CodeGenConfig(
+                    schemas = setOf(schema),
+                    packageName = BASE_PACKAGE_NAME,
+                    language = Language.KOTLIN,
+                    typeMapping = mapOf("JSON" to "MutableMap<String, Any?>"),
+                ),
+            ).generate()
+        val dataTypes = generatedResult.kotlinDataTypes
+
+        assertThat(dataTypes).hasSize(1)
+
+        val type = dataTypes[0].members[0] as TypeSpec
+        val ctorSpec = type.primaryConstructor
+        assertThat(ctorSpec).isNotNull
+        assertThat(ctorSpec!!.parameters).hasSize(2)
+        assertThat(ctorSpec.parameters[0].defaultValue.toString()).isEqualTo("""mutableMapOf("title" to "Alien")""")
+        assertThat(ctorSpec.parameters[1].defaultValue.toString()).isEqualTo("mutableMapOf()")
+
+        val buildDir = assertCompilesKotlin(generatedResult)
+        URLClassLoader(arrayOf(buildDir.toUri().toURL()), javaClass.classLoader).use { loader ->
+            val movieClass = loader.loadClass("$TYPES_PACKAGE_NAME.Movie")
+            val movie = movieClass.getConstructor().newInstance()
+            assertThat(movieClass.getMethod("getMetadata").invoke(movie)).isEqualTo(mapOf("title" to "Alien"))
+            assertThat(movieClass.getMethod("getTags").invoke(movie)).isEqualTo(emptyMap<String, Any>())
+        }
+    }
+
+    @Test
+    fun `The default list value should support objects for a scalar mapped to Map`() {
+        val schema =
+            """
+            scalar JSON
+
+            input Movie {
+                metadata: [JSON] = [{}, {title: "Alien"}]
+            }
+            """.trimIndent()
+
+        val generatedResult =
+            CodeGen(
+                CodeGenConfig(
+                    schemas = setOf(schema),
+                    packageName = BASE_PACKAGE_NAME,
+                    language = Language.KOTLIN,
+                    typeMapping = mapOf("JSON" to "Map<String, Any?>"),
+                ),
+            ).generate()
+        val dataTypes = generatedResult.kotlinDataTypes
+
+        assertThat(dataTypes).hasSize(1)
+
+        val type = dataTypes[0].members[0] as TypeSpec
+        val ctorSpec = type.primaryConstructor
+        assertThat(ctorSpec).isNotNull
+        assertThat(ctorSpec!!.parameters).hasSize(1)
+
+        val metadataParam = ctorSpec.parameters[0]
+        assertThat(metadataParam.name).isEqualTo("metadata")
+        assertThat(metadataParam.defaultValue.toString()).isEqualTo("""listOf(emptyMap(), mapOf("title" to "Alien"))""")
+
+        val buildDir = assertCompilesKotlin(generatedResult)
+        URLClassLoader(arrayOf(buildDir.toUri().toURL()), javaClass.classLoader).use { loader ->
+            val movieClass = loader.loadClass("$TYPES_PACKAGE_NAME.Movie")
+            val movie = movieClass.getConstructor().newInstance()
+            assertThat(movieClass.getMethod("getMetadata").invoke(movie)).isEqualTo(listOf(emptyMap(), mapOf("title" to "Alien")))
+        }
+    }
+
+    @Test
+    fun `Codegen should fail with nice message given object default value for a scalar not mapped to Map`() {
+        val schema =
+            """
+            scalar JSON
+
+            input Movie {
+                metadata: JSON = {}
+            }
+            """.trimIndent()
+
+        assertThatThrownBy {
+            CodeGen(
+                CodeGenConfig(
+                    schemas = setOf(schema),
+                    packageName = BASE_PACKAGE_NAME,
+                    language = Language.KOTLIN,
+                    typeMapping = mapOf("JSON" to "com.fasterxml.jackson.databind.JsonNode"),
+                ),
+            ).generate()
+        }.hasMessage(
+            "com.fasterxml.jackson.databind.JsonNode? cannot be created from ObjectValue{objectFields=[]}, " +
+                "expected an input type or a Map",
+        )
     }
 
     @Test
