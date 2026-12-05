@@ -11,9 +11,9 @@ import java.util.Objects;
 public class OrderFilter {
   private BigDecimal min = new BigDecimal("1.1");
 
-  private BigDecimal avg = new BigDecimal(1.12);
+  private BigDecimal avg = new BigDecimal("1.12");
 
-  private BigDecimal max = new BigDecimal(3.14E+19);
+  private BigDecimal max = new BigDecimal("3.14E+19");
 
   public OrderFilter() {
   }
@@ -76,9 +76,9 @@ public class OrderFilter {
   public static class Builder {
     private BigDecimal min = new BigDecimal("1.1");
 
-    private BigDecimal avg = new BigDecimal(1.12);
+    private BigDecimal avg = new BigDecimal("1.12");
 
-    private BigDecimal max = new BigDecimal(3.14E+19);
+    private BigDecimal max = new BigDecimal("3.14E+19");
 
     public OrderFilter build() {
       OrderFilter result = new OrderFilter();
