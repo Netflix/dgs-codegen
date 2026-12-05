@@ -109,20 +109,17 @@ class ClientApiGenerator internal constructor(
         definition: ObjectTypeDefinition,
         methodNames: MutableSet<String>,
         rootProjectionNames: Map<Pair<String, String>, String>,
+        queryClassNames: Map<Triple<String, String, String>, String> = queryClassNames(listOf(definition), methodNames),
     ): CodeGenResult {
         claimedNames.clear()
         val legacyNames = mutableSetOf<String>()
         return rootFields(definition)
             .map { field ->
-                val operations = schemaIndex.operationTypes[definition.name]
                 val javaFiles =
-                    if (operations == null) {
-                        listOf(createQueryClass(field, definition.name, methodNames))
-                    } else {
-                        operations
-                            .filter { operation ->
-                                field in listOf(field).filterIncludedInConfig(operation, config)
-                            }.map { operation -> createQueryClass(field, operation.name, methodNames) }
+                    queryOperations(definition, field).map { operation ->
+                        val legacyName = generateMethodName(field.name.capitalized(), operation.lowercase(), methodNames)
+                        val className = queryClassNames[Triple(definition.name, operation, field.name)] ?: legacyName
+                        createQueryClass(field, operation, className)
                     }
 
                 val rootProjection =
@@ -169,7 +166,7 @@ class ClientApiGenerator internal constructor(
     private fun createQueryClass(
         it: FieldDefinition,
         operation: String,
-        methodNames: MutableSet<String>,
+        methodName: String,
     ): JavaFile {
         val setType = ClassName.get(Set::class.java)
         val stringType = ClassName.get(String::class.java)
@@ -181,7 +178,6 @@ class ClientApiGenerator internal constructor(
             )
         val mapOfStringsType = ParameterizedTypeName.get(ClassName.get(Map::class.java), stringType, stringType)
 
-        val methodName = generateMethodName(it.name.capitalized(), operation.lowercase(), methodNames)
         val javaType =
             TypeSpec
                 .classBuilder(methodName)
@@ -569,6 +565,54 @@ class ClientApiGenerator internal constructor(
                     candidate
                 }
             (field.operation to field.fieldName) to className
+        }
+    }
+
+    private fun queryOperations(
+        definition: ObjectTypeDefinition,
+        field: FieldDefinition,
+    ): List<String> {
+        val operations = schemaIndex.operationTypes[definition.name] ?: return listOf(definition.name)
+        return operations
+            .filter { operation -> field in listOf(field).filterIncludedInConfig(operation, config) }
+            .map { it.name }
+    }
+
+    /**
+     * Up to 8.9.0, fields whose names capitalize alike, such as `result` and `Result`, shared one query class and the last
+     * field's class overwrote the others on disk. Keep that name for the last field and number the classes of earlier ones.
+     * Pass [methodNames] as it stands before [generate] runs for these [operations].
+     */
+    internal fun queryClassNames(
+        operations: List<ObjectTypeDefinition>,
+        methodNames: Set<String> = emptySet(),
+    ): Map<Triple<String, String, String>, String> {
+        val seenMethodNames = methodNames.toMutableSet()
+        val legacyNames =
+            operations.flatMap { definition ->
+                rootFields(definition).flatMap { field ->
+                    queryOperations(definition, field).map { operation ->
+                        Triple(definition.name, operation, field.name) to
+                            generateMethodName(field.name.capitalized(), operation.lowercase(), seenMethodNames)
+                    }
+                }
+            }
+        val lastIndex = legacyNames.withIndex().associate { (index, entry) -> entry.second to index }
+        val reservedNames = legacyNames.mapTo(mutableSetOf()) { it.second.lowercase(Locale.ROOT) }
+        return legacyNames.withIndex().associate { (index, entry) ->
+            val (key, legacyName) = entry
+            val className =
+                if (lastIndex.getValue(legacyName) == index) {
+                    legacyName
+                } else {
+                    var suffix = 2
+                    var candidate = "$legacyName$suffix"
+                    while (!reservedNames.add(candidate.lowercase(Locale.ROOT))) {
+                        candidate = "$legacyName${++suffix}"
+                    }
+                    candidate
+                }
+            key to className
         }
     }
 

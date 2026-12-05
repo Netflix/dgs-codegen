@@ -434,10 +434,11 @@ class CodeGen private constructor(
                     .sortedBy { schemaIndex.operationTypes.getValue(it.name).minOf { operation -> operation.ordinal } }
             val rootProjectionNames =
                 clientApiGenerator.rootProjectionNames(operations, federatedDefinitions(definitions))
+            val queryClassNames = clientApiGenerator.queryClassNames(operations, methodNames)
             CodeGenResultAccumulator()
                 .also { accumulator ->
                     operations.forEach { operation ->
-                        accumulator.add(clientApiGenerator.generate(operation, methodNames, rootProjectionNames))
+                        accumulator.add(clientApiGenerator.generate(operation, methodNames, rootProjectionNames, queryClassNames))
                     }
                     accumulator.add(clientApiGenerator.generateDeferredRoots())
                 }.build()
