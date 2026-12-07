@@ -1653,6 +1653,14 @@ class CodeGenTest {
                 ),
                 arguments("ArrayList<?>", "java.util.ArrayList<java.lang.Object>"),
                 arguments("Map<?, ?>", "java.util.Map<java.lang.Object, java.lang.Object>"),
+                arguments(
+                    "Map<String, ? extends List<? extends Number>>",
+                    "java.util.Map<java.lang.String, ? extends java.util.List<? extends java.lang.Number>>",
+                ),
+                arguments(
+                    "ArrayList<? super Map<String, ? super Integer>>",
+                    "java.util.ArrayList<? super java.util.Map<java.lang.String, ? super java.lang.Integer>>",
+                ),
             )
     }
 
@@ -1746,6 +1754,38 @@ class CodeGenTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun `Generate an input type whose mapped type has nested wildcard bounds`() {
+        val schema =
+            """
+            scalar JSON
+
+            input Filter {
+                metadata: JSON
+            }
+            """.trimIndent()
+
+        val codeGenResult =
+            CodeGen(
+                CodeGenConfig(
+                    schemas = setOf(schema),
+                    packageName = BASE_PACKAGE_NAME,
+                    typeMapping = mapOf("JSON" to "java.util.Map<String, ? extends java.util.List<? extends CharSequence>>"),
+                ),
+            ).generate()
+
+        val filter = codeGenResult.javaDataTypes.single { it.typeSpec().name() == "Filter" }
+        assertThat(
+            filter
+                .typeSpec()
+                .fieldSpecs()
+                .single { it.name() == "metadata" }
+                .type()
+                .toString(),
+        ).isEqualTo("java.util.Map<java.lang.String, ? extends java.util.List<? extends CharSequence>>")
+        assertCompilesJava(codeGenResult)
     }
 
     @Test
