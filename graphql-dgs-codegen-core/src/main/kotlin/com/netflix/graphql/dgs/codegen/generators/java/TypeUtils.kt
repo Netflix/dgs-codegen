@@ -157,17 +157,32 @@ class TypeUtils internal constructor(
             return parseMappedType(
                 mappedType = mappedType,
                 toTypeName = String::toTypeName,
-                parameterize = { current ->
-                    ParameterizedTypeName.get(
-                        current.first as ClassName,
-                        *current.second.toTypedArray(),
-                    )
-                },
+                parameterize = ::parameterizeMappedType,
                 onCloseBracketCallBack = { current, typeString -> current.second.add(typeString.toTypeName(true)) },
             )
         }
 
         return ClassName.get(packageName, interfaceName)
+    }
+
+    /**
+     * Applies the type arguments of a mapped type such as `Map<String, ? extends List<String>>`.
+     * A bounded wildcard like `? extends List` stays a wildcard around the parameterized type.
+     */
+    private fun parameterizeMappedType(current: Pair<JavaTypeName, MutableList<JavaTypeName>>): JavaTypeName {
+        val (rawType, typeArguments) = current
+        val arguments = typeArguments.toTypedArray()
+
+        if (rawType is WildcardTypeName) {
+            val lowerBound = rawType.lowerBounds().singleOrNull()
+            return if (lowerBound != null) {
+                WildcardTypeName.supertypeOf(ParameterizedTypeName.get(lowerBound as ClassName, *arguments))
+            } else {
+                WildcardTypeName.subtypeOf(ParameterizedTypeName.get(rawType.upperBounds().single() as ClassName, *arguments))
+            }
+        }
+
+        return ParameterizedTypeName.get(rawType as ClassName, *arguments)
     }
 
     private fun unboxType(typeName: JavaTypeName): JavaTypeName =
@@ -191,12 +206,7 @@ class TypeUtils internal constructor(
             return parseMappedType(
                 mappedType = mappedType,
                 toTypeName = String::toTypeName,
-                parameterize = { current ->
-                    ParameterizedTypeName.get(
-                        current.first as ClassName,
-                        *current.second.toTypedArray(),
-                    )
-                },
+                parameterize = ::parameterizeMappedType,
                 onCloseBracketCallBack = { current, typeString -> current.second.add(typeString.toTypeName(true)) },
             )
         }
