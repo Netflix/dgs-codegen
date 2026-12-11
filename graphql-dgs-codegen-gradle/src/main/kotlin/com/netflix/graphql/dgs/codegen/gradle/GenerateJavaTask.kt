@@ -33,7 +33,6 @@ import org.gradle.api.provider.Property
 import org.gradle.api.provider.Provider
 import org.gradle.api.provider.ProviderFactory
 import org.gradle.api.tasks.*
-import org.jetbrains.kotlin.gradle.plugin.KotlinPluginWrapper
 import java.io.File
 import java.util.*
 import java.util.jar.JarFile
@@ -148,16 +147,21 @@ open class GenerateJavaTask
         @Input
         var subPackageNameTypes = "types"
 
-        private val hasKotlinPluginWrapperClass =
-            try {
-                this.javaClass.classLoader.loadClass("org.jetbrains.kotlin.gradle.plugin.KotlinPluginWrapper")
-                true
-            } catch (ex: Exception) {
-                false
-            }
+        // Matched by plugin id so it works across classloaders and when Kotlin is applied after this task is created.
+        private val kotlinPluginApplied = objectFactory.property(Boolean::class.java).convention(false)
 
-        @Input
-        var language = if (hasKotlinPluginWrapperClass && project.plugins.hasPlugin(KotlinPluginWrapper::class.java)) "KOTLIN" else "JAVA"
+        init {
+            project.plugins.withId("org.jetbrains.kotlin.jvm") { kotlinPluginApplied.set(true) }
+        }
+
+        private var explicitLanguage: String? = null
+
+        @get:Input
+        var language: String
+            get() = explicitLanguage ?: if (kotlinPluginApplied.get()) "KOTLIN" else "JAVA"
+            set(value) {
+                explicitLanguage = value
+            }
 
         @Input
         var typeMapping = mutableMapOf<String, String>()
