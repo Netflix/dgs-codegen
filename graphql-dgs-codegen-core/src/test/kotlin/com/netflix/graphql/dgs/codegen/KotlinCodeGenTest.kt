@@ -31,6 +31,7 @@ import org.junit.jupiter.api.extension.ExtensionContext
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.*
 import org.junit.jupiter.params.provider.Arguments.arguments
+import java.net.URLClassLoader
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.stream.Stream
@@ -5220,6 +5221,38 @@ It takes a title and such.
         assertThat(numberOfDependentsOnInput?.name).isEqualTo("numberOfDependents")
         assertThat(numberOfDependentsOnInput?.type.toString()).isEqualTo("kotlin.Long?")
         assertThat(numberOfDependentsOnInput?.defaultValue.toString()).isEqualTo("0L")
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = [false, true])
+    fun `generates defaults for lists of mapped Long values`(generateNullableClasses: Boolean) {
+        val schema =
+            """
+            scalar Long
+            input Filter {
+                values: [Long] = [1, 2]
+                emptyValues: [Long] = []
+            }
+            """.trimIndent()
+
+        val result =
+            CodeGen(
+                CodeGenConfig(
+                    schemas = setOf(schema),
+                    packageName = BASE_PACKAGE_NAME,
+                    language = Language.KOTLIN,
+                    generateKotlinNullableClasses = generateNullableClasses,
+                    typeMapping = mapOf("Long" to "kotlin.Long"),
+                ),
+            ).generate()
+
+        val buildDir = assertCompilesKotlin(result)
+        URLClassLoader(arrayOf(buildDir.toUri().toURL()), javaClass.classLoader).use { loader ->
+            val filterType = loader.loadClass("$TYPES_PACKAGE_NAME.Filter")
+            val filter = filterType.getDeclaredConstructor().newInstance()
+            assertThat(filterType.getMethod("getValues").invoke(filter)).isEqualTo(listOf(1L, 2L))
+            assertThat(filterType.getMethod("getEmptyValues").invoke(filter)).isEqualTo(emptyList<Long>())
+        }
     }
 
     @Test
