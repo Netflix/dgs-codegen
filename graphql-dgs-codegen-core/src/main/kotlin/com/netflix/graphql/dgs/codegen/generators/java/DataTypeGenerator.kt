@@ -687,7 +687,7 @@ abstract class BaseDataTypeGenerator internal constructor(
             ) {
                 ClassName.get(packageName, type)
             } else {
-                ClassName.bestGuess(interfaceTypeMappedName)
+                mappedClassName(interfaceTypeMappedName)
             }
 
         javaType.addSuperinterface(interfaceName)

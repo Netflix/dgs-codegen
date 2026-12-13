@@ -46,6 +46,7 @@ import graphql.language.ObjectValue
 import graphql.language.StringValue
 import graphql.language.Value
 import java.lang.IllegalArgumentException
+import javax.lang.model.SourceVersion
 
 fun sanitizeKotlinIdentifier(name: String): String =
     if (name == "_") {
@@ -337,8 +338,21 @@ private fun ktTypeClassBestGuess(name: String): ClassName =
         LONG_ARRAY.simpleName -> LONG_ARRAY
         FLOAT_ARRAY.simpleName -> FLOAT_ARRAY
         DOUBLE_ARRAY.simpleName -> DOUBLE_ARRAY
-        else -> ClassName.bestGuess(name)
+        else -> mappedClassName(name)
     }
+
+/**
+ * [ClassName.bestGuess] takes the first segment that starts with an upper-case letter as the outermost class, so it
+ * rejects a class whose simple name starts with a lower-case letter or an underscore, such as `example.external.myType`.
+ * When no segment starts with an upper-case letter, read the last segment as the class and the rest as its package.
+ */
+private fun mappedClassName(name: String): ClassName {
+    if (name.split('.').any { it.firstOrNull()?.isUpperCase() == true }) {
+        return ClassName.bestGuess(name)
+    }
+    require(SourceVersion.isName(name)) { "couldn't make a guess for $name" }
+    return ClassName(name.substringBeforeLast('.', ""), name.substringAfterLast('.'))
+}
 
 /**
  * Creates custom annotation from arguments
