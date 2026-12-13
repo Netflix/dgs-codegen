@@ -5267,6 +5267,60 @@ It takes a title and such.
         assertThat(maxField?.defaultValue.toString()).isEqualTo("null")
     }
 
+    @ParameterizedTest(name = "nullable={0}")
+    @ValueSource(booleans = [false, true])
+    fun `Float defaults written without a fraction stay decimal literals`(nullableClasses: Boolean) {
+        val schema =
+            """
+            scalar Numeric
+
+            input Filter {
+                value: Numeric = 1e0
+                large: Numeric = 9223372036854775808e0
+                exponent: Numeric = 1.5e3
+                fraction: Numeric = 1.25
+                ratio: Float! = 2e0
+            }
+            """.trimIndent()
+
+        val codeGenResult =
+            CodeGen(
+                CodeGenConfig(
+                    schemas = setOf(schema),
+                    packageName = BASE_PACKAGE_NAME,
+                    language = Language.KOTLIN,
+                    generateKotlinNullableClasses = nullableClasses,
+                    typeMapping = mapOf("Numeric" to "kotlin.Any"),
+                ),
+            ).generate()
+
+        val filter =
+            (codeGenResult.kotlinDataTypes + codeGenResult.kotlinInputTypes)
+                .single { it.name == "Filter" }
+                .typeSpecs
+                .single()
+        // the nullable-classes generator passes the literal last, as in default<Filter, Any?>("value", 1.0)
+        val literals =
+            filter.primaryConstructor!!.parameters.associate {
+                it.name to
+                    it.defaultValue
+                        .toString()
+                        .removeSuffix(")")
+                        .substringAfterLast(", ")
+            }
+        assertThat(literals)
+            .containsAllEntriesOf(
+                mapOf(
+                    "value" to "1.0",
+                    "large" to "9223372036854775808.0",
+                    "exponent" to "1.5E+3",
+                    "fraction" to "1.25",
+                    "ratio" to "2.0",
+                ),
+            )
+        assertCompilesKotlin(codeGenResult)
+    }
+
     @Test
     fun `Should generate data class for lowercase type name`() {
         val schema =

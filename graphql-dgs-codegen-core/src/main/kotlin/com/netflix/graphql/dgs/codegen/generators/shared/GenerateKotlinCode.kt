@@ -49,7 +49,9 @@ fun generateKotlinCode(
             }
 
             is FloatValue -> {
-                CodeBlock.of("%L", value.value.toString())
+                // BigDecimal prints a whole number such as 1e0 as "1", which Kotlin reads as an integer literal
+                val literal = value.value.toString()
+                CodeBlock.of("%L", if (literal.any { it == '.' || it == 'E' }) literal else "$literal.0")
             }
 
             is EnumValue -> {
