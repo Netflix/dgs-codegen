@@ -21,6 +21,7 @@ import graphql.language.Document
 import graphql.language.TypeName
 import graphql.parser.Parser
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 
 class KotlinTypeUtilsTest {
@@ -75,6 +76,29 @@ class KotlinTypeUtilsTest {
 
         assertThat(utils.findReturnType(TypeName("Date")).toString())
             .isEqualTo("com.example.SchemaDate?")
+    }
+
+    @Test
+    fun `explicit type mappings accept lowercase JVM class names`() {
+        val utils =
+            KotlinTypeUtils(
+                "com.example.types",
+                CodeGenConfig(
+                    packageName = "com.example",
+                    typeMapping =
+                        mapOf(
+                            "Mapped" to "example.external.myType",
+                            "Unpackaged" to "myType",
+                        ),
+                ),
+                Parser.parse("scalar Mapped"),
+            )
+
+        assertThat(utils.findReturnType(TypeName("Mapped")).toString())
+            .isEqualTo("example.`external`.myType?")
+        assertThat(utils.findReturnType(TypeName("Unpackaged")).toString())
+            .isEqualTo("myType?")
+        assertThatThrownBy { "example..myType".toKtTypeName() }.isInstanceOf(IllegalArgumentException::class.java)
     }
 
     private fun findType(
