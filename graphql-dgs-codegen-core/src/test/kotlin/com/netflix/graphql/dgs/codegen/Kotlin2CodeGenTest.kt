@@ -19,6 +19,7 @@
 package com.netflix.graphql.dgs.codegen
 
 import com.netflix.graphql.dgs.codegen.generators.kotlin.sanitizeKotlinIdentifier
+import com.netflix.graphql.dgs.codegen.generators.kotlin.sanitizeKotlinIdentifiers
 import com.squareup.kotlinpoet.FileSpec
 import com.squareup.kotlinpoet.TypeSpec
 import com.squareup.kotlinpoet.asClassName
@@ -32,6 +33,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.MethodSource
+import org.junit.jupiter.params.provider.ValueSource
 import java.io.Serializable
 import java.net.URLClassLoader
 
@@ -291,14 +293,112 @@ class Kotlin2CodeGenTest {
         }
     }
 
-    private fun generateClient(schema: String): CodeGenResult =
+    @ParameterizedTest(name = "nullable={0}")
+    @ValueSource(booleans = [false, true])
+    fun `arguments named _ and underscoreField_ get distinct Kotlin names`(nullableClasses: Boolean) {
+        val schema =
+            """
+            type Query {
+                item(_: String, underscoreField_: String): Item
+            }
+            type Item {
+                id: ID
+                label(_: String, underscoreField_: String): String
+            }
+            """.trimIndent()
+        val result = generateClient(schema, nullableClasses)
+
+        val queryProjection =
+            result.kotlinClientTypes
+                .single { it.name == "QueryProjection" }
+                .members
+                .single() as TypeSpec
+        assertThat(
+            queryProjection.funSpecs
+                .single { it.name == "item" }
+                .parameters
+                .map { it.name },
+        ).containsExactly("underscoreField__", "underscoreField_", "_alias", "_projection")
+        val itemProjection =
+            result.kotlinClientTypes
+                .single { it.name == "ItemProjection" }
+                .members
+                .single() as TypeSpec
+        assertThat(
+            itemProjection.funSpecs
+                .single { it.name == "label" }
+                .parameters
+                .map { it.name },
+        ).containsExactly("underscoreField__", "underscoreField_")
+
+        val constants =
+            result.kotlinConstants
+                .single()
+                .members
+                .single() as TypeSpec
+        val itemArguments =
+            constants.typeSpecs
+                .single { it.name == "QUERY" }
+                .typeSpecs
+                .single { it.name == "ITEM_INPUT_ARGUMENT" }
+        assertThat(itemArguments.propertySpecs.associate { it.name to it.initializer.toString() })
+            .containsExactlyInAnyOrderEntriesOf(mapOf("UnderscoreField__" to "\"_\"", "UnderscoreField_" to "\"underscoreField_\""))
+
+        val testFile =
+            """
+            package $BASE_PACKAGE_NAME
+
+            fun runQuery(): String =
+                DgsClient.buildQuery {
+                    item(underscoreField__ = "item underscore", underscoreField_ = "item suffixed") {
+                        label(underscoreField__ = "label underscore", underscoreField_ = "label suffixed")
+                    }
+                }
+            """.trimIndent()
+
+        val buildDir = assertCompilesKotlin(result, mapOf("TestQuery.kt" to testFile))
+        URLClassLoader(arrayOf(buildDir.toUri().toURL()), javaClass.classLoader).use { loader ->
+            val query = loader.loadClass("$BASE_PACKAGE_NAME.TestQueryKt").getMethod("runQuery").invoke(null) as String
+            val item =
+                Parser()
+                    .parseDocument(query)
+                    .getDefinitionsOfType(OperationDefinition::class.java)
+                    .single()
+                    .selectionSet.selections
+                    .filterIsInstance<Field>()
+                    .single { it.name == "item" }
+            val label =
+                item.selectionSet.selections
+                    .filterIsInstance<Field>()
+                    .single { it.name == "label" }
+            assertThat(item.arguments.associate { it.name to (it.value as StringValue).value })
+                .containsExactlyInAnyOrderEntriesOf(mapOf("_" to "item underscore", "underscoreField_" to "item suffixed"))
+            assertThat(label.arguments.associate { it.name to (it.value as StringValue).value })
+                .containsExactlyInAnyOrderEntriesOf(mapOf("_" to "label underscore", "underscoreField_" to "label suffixed"))
+        }
+    }
+
+    @Test
+    fun `only _ is renamed, and away from the other names declared with it`() {
+        assertThat(sanitizeKotlinIdentifiers(listOf("_", "value")))
+            .containsExactlyInAnyOrderEntriesOf(mapOf("_" to "underscoreField_", "value" to "value"))
+        assertThat(sanitizeKotlinIdentifiers(listOf("underscoreField_", "_", "underscoreField__")))
+            .containsExactlyInAnyOrderEntriesOf(
+                mapOf("underscoreField_" to "underscoreField_", "_" to "underscoreField___", "underscoreField__" to "underscoreField__"),
+            )
+    }
+
+    private fun generateClient(
+        schema: String,
+        nullableClasses: Boolean = true,
+    ): CodeGenResult =
         CodeGen(
             CodeGenConfig(
                 schemas = setOf(schema),
                 packageName = BASE_PACKAGE_NAME,
                 language = Language.KOTLIN,
                 generateClientApi = true,
-                generateKotlinNullableClasses = true,
+                generateKotlinNullableClasses = nullableClasses,
                 generateKotlinClosureProjections = true,
             ),
         ).generate()
