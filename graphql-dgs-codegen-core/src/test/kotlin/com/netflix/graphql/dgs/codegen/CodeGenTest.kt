@@ -1814,6 +1814,32 @@ class CodeGenTest {
     }
 
     @Test
+    fun `Use mapped type name when mapped to lowercase JVM class name`() {
+        val schema =
+            """
+            scalar Mapped
+
+            type Result {
+                value: Mapped
+                values: [Mapped!]
+            }
+            """.trimIndent()
+
+        val result =
+            CodeGen(
+                CodeGenConfig(
+                    schemas = setOf(schema),
+                    packageName = BASE_PACKAGE_NAME,
+                    typeMapping = mapOf("Mapped" to "example.external.myType"),
+                ),
+            ).generate()
+
+        val resultType = result.javaDataTypes.single().typeSpec()
+        assertThat(resultType.fieldSpecs()[0].type().toString()).isEqualTo("example.external.myType")
+        assertThat(resultType.fieldSpecs()[1].type().toString()).isEqualTo("java.util.List<example.external.myType>")
+    }
+
+    @Test
     fun `Use mapped type name when the type implements not-mapped interface`() {
         val schema =
             """

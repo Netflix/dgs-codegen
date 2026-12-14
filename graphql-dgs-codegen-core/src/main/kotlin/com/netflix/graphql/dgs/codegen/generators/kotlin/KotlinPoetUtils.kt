@@ -30,6 +30,7 @@ import com.netflix.graphql.dgs.codegen.generators.shared.JAKARTA_GENERATED_ANNOT
 import com.netflix.graphql.dgs.codegen.generators.shared.PackageParserUtil
 import com.netflix.graphql.dgs.codegen.generators.shared.ParserConstants
 import com.netflix.graphql.dgs.codegen.generators.shared.generatedDate
+import com.netflix.graphql.dgs.codegen.generators.shared.parseClassName
 import com.netflix.graphql.dgs.codegen.generators.shared.parseMappedType
 import com.squareup.kotlinpoet.*
 import com.squareup.kotlinpoet.ParameterizedTypeName.Companion.parameterizedBy
@@ -337,8 +338,15 @@ private fun ktTypeClassBestGuess(name: String): ClassName =
         LONG_ARRAY.simpleName -> LONG_ARRAY
         FLOAT_ARRAY.simpleName -> FLOAT_ARRAY
         DOUBLE_ARRAY.simpleName -> DOUBLE_ARRAY
-        else -> ClassName.bestGuess(name)
+        else -> parseKotlinClassName(name)
     }
+
+private fun parseKotlinClassName(name: String): ClassName =
+    parseClassName(
+        name = name,
+        bestGuess = ClassName::bestGuess,
+        create = { packageName, simpleName -> ClassName(packageName, simpleName) },
+    )
 
 /**
  * Creates custom annotation from arguments

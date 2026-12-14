@@ -26,6 +26,7 @@ import com.netflix.graphql.dgs.codegen.generators.shared.JAKARTA_GENERATED_ANNOT
 import com.netflix.graphql.dgs.codegen.generators.shared.PackageParserUtil
 import com.netflix.graphql.dgs.codegen.generators.shared.ParserConstants
 import com.netflix.graphql.dgs.codegen.generators.shared.generatedDate
+import com.netflix.graphql.dgs.codegen.generators.shared.parseClassName
 import com.palantir.javapoet.AnnotationSpec
 import com.palantir.javapoet.ClassName
 import com.palantir.javapoet.CodeBlock
@@ -318,8 +319,15 @@ private fun typeClassBestGuess(name: String): TypeName =
         "HashSet" -> ClassName.get("java.util", "HashSet")
         "Queue" -> ClassName.get("java.util", "Queue")
         "TreeMap" -> ClassName.get("java.util", "TreeMap")
-        else -> ClassName.bestGuess(name)
+        else -> parseJavaClassName(name)
     }
+
+internal fun parseJavaClassName(name: String): ClassName =
+    parseClassName(
+        name = name,
+        bestGuess = ClassName::bestGuess,
+        create = { packageName, simpleName -> ClassName.get(packageName, simpleName) },
+    )
 
 /** Reuse descriptions across emission sites without retaining schemas beyond their generator. */
 internal class JavaDocEscaper {
