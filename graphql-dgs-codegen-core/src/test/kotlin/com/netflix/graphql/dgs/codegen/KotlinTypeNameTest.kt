@@ -15,8 +15,11 @@
 
 package com.netflix.graphql.dgs.codegen
 
+import com.netflix.graphql.dgs.codegen.generators.java.mappedClassName
 import com.netflix.graphql.dgs.codegen.generators.kotlin.parseMappedKotlinType
 import com.netflix.graphql.dgs.codegen.generators.kotlin.toKtTypeName
+import com.palantir.javapoet.JavaFile
+import com.palantir.javapoet.TypeSpec
 import com.squareup.kotlinpoet.ClassName
 import com.squareup.kotlinpoet.LIST
 import com.squareup.kotlinpoet.ParameterizedTypeName.Companion.parameterizedBy
@@ -28,6 +31,8 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.MethodSource
+import javax.lang.model.element.Modifier
+import com.palantir.javapoet.ClassName as JavaClassName
 
 class KotlinTypeNameTest {
     @ParameterizedTest(name = "{0}, nullable={1}, closures={2}, client={3}")
@@ -151,12 +156,78 @@ class KotlinTypeNameTest {
         assertCompilesJava(result)
     }
 
+    @ParameterizedTest(name = "{0}, nullable={1}")
+    @MethodSource("mappedClassCombinations")
+    fun `both Kotlin generators accept a mapped class whose simple name is not capitalized`(
+        mappedClass: String,
+        nullableClasses: Boolean,
+    ) {
+        val result =
+            generate(
+                schema = "scalar Mapped type Result { value: Mapped }",
+                nullableClasses = nullableClasses,
+                typeMapping = mapOf("Mapped" to mappedClass),
+            )
+
+        val type =
+            result.kotlinDataTypes
+                .single { it.name == "Result" }
+                .typeSpecs
+                .single()
+        val packageName = mappedClass.substringBeforeLast('.')
+        val simpleName = mappedClass.substringAfterLast('.')
+        assertThat(type.propertySpecs.single { it.name == "value" }.type)
+            .isEqualTo(ClassName(packageName, simpleName).copy(nullable = true))
+        val mappedClassFile = "${packageName.replace('.', '/')}/$simpleName.kt"
+        assertCompilesKotlin(result, mapOf(mappedClassFile to "package $packageName\n\nclass $simpleName\n"))
+    }
+
+    @ParameterizedTest
+    @MethodSource("mappedClassNames")
+    fun `Java generation accepts a mapped class whose simple name is not capitalized`(mappedClass: String) {
+        val result =
+            generate(
+                schema =
+                    """
+                    scalar Mapped
+                    type Result { value: Mapped }
+                    union MappedUnion = Result
+                    """.trimIndent(),
+                language = Language.JAVA,
+                typeMapping = mapOf("Mapped" to mappedClass, "MappedUnion" to "${mappedClass}Union"),
+            )
+
+        val packageName = mappedClass.substringBeforeLast('.')
+        val simpleName = mappedClass.substringAfterLast('.')
+        val mappedType = JavaClassName.get(packageName, simpleName)
+        val type = result.javaDataTypes.single { it.typeSpec().name() == "Result" }.typeSpec()
+        assertThat(type.fieldSpecs().single { it.name() == "value" }.type()).isEqualTo(mappedType)
+        assertThat(type.superinterfaces()).containsExactly(JavaClassName.get(packageName, "${simpleName}Union"))
+
+        val mappedClassFile =
+            JavaFile
+                .builder(packageName, TypeSpec.classBuilder(simpleName).addModifiers(Modifier.PUBLIC).build())
+                .build()
+        val mappedUnionFile =
+            JavaFile
+                .builder(packageName, TypeSpec.interfaceBuilder("${simpleName}Union").addModifiers(Modifier.PUBLIC).build())
+                .build()
+        assertCompilesJava(result.javaDataTypes + result.javaInterfaces + mappedClassFile + mappedUnionFile)
+    }
+
+    @Test
+    fun `a mapped class name that is not a valid name is still rejected`() {
+        assertThatThrownBy { mappedClassName("example.external.my-type") }.isInstanceOf(IllegalArgumentException::class.java)
+        assertThatThrownBy { "example.external.my-type".toKtTypeName() }.isInstanceOf(IllegalArgumentException::class.java)
+    }
+
     private fun generate(
         schema: String,
         language: Language = Language.KOTLIN,
         nullableClasses: Boolean = false,
         closureProjections: Boolean = false,
         client: Boolean = false,
+        typeMapping: Map<String, String> = emptyMap(),
     ): CodeGenResult =
         CodeGen(
             CodeGenConfig(
@@ -166,12 +237,20 @@ class KotlinTypeNameTest {
                 generateKotlinNullableClasses = nullableClasses,
                 generateKotlinClosureProjections = closureProjections,
                 generateClientApi = client,
+                typeMapping = typeMapping,
             ),
         ).generate()
 
     companion object {
         @JvmStatic
         fun typeNames(): List<String> = listOf("Person", "person", "personWithCamelCase", "_Person", "_person")
+
+        @JvmStatic
+        fun mappedClassNames(): List<String> = listOf("example.external.myType", "example.external._myType")
+
+        @JvmStatic
+        fun mappedClassCombinations(): List<Arguments> =
+            mappedClassNames().flatMap { name -> listOf(false, true).map { nullable -> Arguments.of(name, nullable) } }
 
         @JvmStatic
         fun optionCombinations(): List<Arguments> =

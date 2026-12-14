@@ -43,6 +43,7 @@ import graphql.language.ObjectField
 import graphql.language.ObjectValue
 import graphql.language.StringValue
 import graphql.language.Value
+import javax.lang.model.SourceVersion
 
 /**
  * Generate a [JsonTypeInfo] annotation, which allows for Jackson
@@ -318,8 +319,21 @@ private fun typeClassBestGuess(name: String): TypeName =
         "HashSet" -> ClassName.get("java.util", "HashSet")
         "Queue" -> ClassName.get("java.util", "Queue")
         "TreeMap" -> ClassName.get("java.util", "TreeMap")
-        else -> ClassName.bestGuess(name)
+        else -> mappedClassName(name)
     }
+
+/**
+ * [ClassName.bestGuess] takes the first segment that starts with an upper-case letter as the outermost class, so it
+ * rejects a class whose simple name starts with a lower-case letter or an underscore, such as `example.external.myType`.
+ * When no segment starts with an upper-case letter, read the last segment as the class and the rest as its package.
+ */
+internal fun mappedClassName(name: String): ClassName {
+    if (name.split('.').any { it.firstOrNull()?.isUpperCase() == true }) {
+        return ClassName.bestGuess(name)
+    }
+    require(SourceVersion.isName(name)) { "couldn't make a guess for $name" }
+    return ClassName.get(name.substringBeforeLast('.', ""), name.substringAfterLast('.'))
+}
 
 /** Reuse descriptions across emission sites without retaining schemas beyond their generator. */
 internal class JavaDocEscaper {
