@@ -386,6 +386,41 @@ class Kotlin2CodeGenTest {
             .containsExactlyInAnyOrderEntriesOf(
                 mapOf("underscoreField_" to "underscoreField_", "_" to "underscoreField___", "underscoreField__" to "underscoreField__"),
             )
+        assertThat(sanitizeKotlinIdentifiers(listOf("_", "UnderscoreField_")))
+            .containsExactlyInAnyOrderEntriesOf(mapOf("_" to "underscoreField__", "UnderscoreField_" to "UnderscoreField_"))
+    }
+
+    @ParameterizedTest(name = "nullable={0}")
+    @ValueSource(booleans = [false, true])
+    fun `_ does not take the constant name of a capitalized argument`(nullableClasses: Boolean) {
+        val schema =
+            """
+            type Query {
+                item(_: String, underscoreField_: String, UnderscoreField__: String): String
+            }
+            """.trimIndent()
+        val result = generateClient(schema, nullableClasses)
+
+        val constants =
+            result.kotlinConstants
+                .single()
+                .members
+                .single() as TypeSpec
+        val itemArguments =
+            constants.typeSpecs
+                .single { it.name == "QUERY" }
+                .typeSpecs
+                .single { it.name == "ITEM_INPUT_ARGUMENT" }
+        assertThat(itemArguments.propertySpecs.associate { it.name to it.initializer.toString() })
+            .containsExactlyInAnyOrderEntriesOf(
+                mapOf(
+                    "UnderscoreField___" to "\"_\"",
+                    "UnderscoreField_" to "\"underscoreField_\"",
+                    "UnderscoreField__" to "\"UnderscoreField__\"",
+                ),
+            )
+
+        assertCompilesKotlin(result)
     }
 
     private fun generateClient(

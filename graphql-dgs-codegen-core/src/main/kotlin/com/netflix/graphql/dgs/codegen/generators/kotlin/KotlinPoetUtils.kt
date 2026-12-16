@@ -58,17 +58,21 @@ fun sanitizeKotlinIdentifier(name: String): String =
  * Kotlin names for GraphQL names declared together, such as the arguments of one field. A name that
  * [sanitizeKotlinIdentifier] replaces gets another trailing underscore for as long as the replacement
  * is the name of one of the others, so `_` and `underscoreField_` do not end up with the same name.
+ * Names are compared capitalized, as the generated constants use them, so `_` doesn't take the
+ * constant of an argument such as `UnderscoreField_` either.
  */
-fun sanitizeKotlinIdentifiers(names: Collection<String>): Map<String, String> =
-    names.associateWith { name ->
+fun sanitizeKotlinIdentifiers(names: Collection<String>): Map<String, String> {
+    val constantNames = names.mapTo(HashSet()) { it.capitalized() }
+    return names.associateWith { name ->
         var kotlinName = sanitizeKotlinIdentifier(name)
         if (kotlinName != name) {
-            while (kotlinName in names) {
+            while (kotlinName.capitalized() in constantNames) {
                 kotlinName += "_"
             }
         }
         kotlinName
     }
+}
 
 /**
  * Generate a [JsonTypeInfo] annotation, which allows for Jackson
