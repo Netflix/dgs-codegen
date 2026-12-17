@@ -81,6 +81,41 @@ The directive appears on the top-level selection field for the query, mutation o
 Each request copies the directive list at construction, so later changes to the options or the original list do not affect that request.
 Use AST values such as `StringValue`, `IntValue` and `BooleanValue` to preserve argument types.
 
+## Discovering custom client scalars
+
+A shared scalar library can register client-side coercers by implementing `ScalarMappingProvider`.
+For example, a library using `graphql-java-extended-scalars` can provide the UUID scalar as follows:
+
+```kotlin
+package example
+
+import com.netflix.graphql.dgs.client.codegen.ScalarMappingProvider
+import graphql.scalars.id.UUIDScalar
+import graphql.schema.Coercing
+import java.util.UUID
+
+class LibraryScalarMappings : ScalarMappingProvider {
+    override fun scalarMappings(): Map<Class<*>, Coercing<*, *>> =
+        mapOf(UUID::class.java to UUIDScalar.INSTANCE.coercing)
+}
+```
+
+Add `src/main/resources/META-INF/services/com.netflix.graphql.dgs.client.codegen.ScalarMappingProvider`
+to the library with one provider class name per line:
+
+```text
+example.LibraryScalarMappings
+```
+
+With the library on the client's runtime classpath, `GraphQLQueryRequest` and Kotlin query projections can
+serialize UUID inputs without an explicit mapping. Providers can also be implemented in Java using
+`Map<Class<?>, Coercing<?, ?>> scalarMappings()`. The provider needs a public no-argument constructor;
+the coercers themselves may be singletons or created by a factory. Existing explicit mappings take precedence.
+Without providers, serialization is unchanged. Duplicate or invalid registrations fail on discovery; discovered
+exact class matches take precedence over assignable classes, and ambiguous matches fail instead of picking a classpath-dependent winner.
+Discovery is lazy and keeps the most recently used context classloader's mappings per serializer.
+This registration is separate from the build-time `dgs.codegen.typemappings` resource and from server scalar wiring.
+
 # Contributing, asking questions and reporting issues.
 
 Please read our [contributor guide](CONTRIBUTING.md)!
