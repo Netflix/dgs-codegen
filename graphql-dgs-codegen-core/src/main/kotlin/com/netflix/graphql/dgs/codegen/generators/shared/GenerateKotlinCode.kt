@@ -60,12 +60,13 @@ fun generateKotlinCode(
                 if (value.values.isEmpty()) {
                     CodeBlock.of("emptyList()")
                 } else {
+                    val elementType = if (type is ParameterizedTypeName && type.rawType == LIST) type.typeArguments.single() else type
                     CodeBlock.of(
                         "listOf(%L)",
                         value.values.joinToString { v ->
                             generateKotlinCode(
                                 v,
-                                type,
+                                elementType,
                                 inputTypeDefinitions,
                                 config,
                                 typeUtils,
@@ -129,7 +130,7 @@ private fun checkAndGetLongCodeBlock(
     value: Value<Value<*>>,
     type: TypeName,
 ): CodeBlock? =
-    if (type.className.canonicalName == "kotlin.Long") {
+    if (type is ClassName && type.canonicalName == "kotlin.Long") {
         check(value is IntValue) { "$type cannot be created from $value, expected Int value" }
         CodeBlock.of("%LL", value.value)
     } else {
