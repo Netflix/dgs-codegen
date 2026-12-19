@@ -27,6 +27,7 @@ import com.netflix.graphql.dgs.codegen.filterSkipped
 import com.netflix.graphql.dgs.codegen.generators.kotlin.ReservedKeywordFilter
 import com.netflix.graphql.dgs.codegen.generators.kotlin.addOptionalGeneratedAnnotation
 import com.netflix.graphql.dgs.codegen.generators.kotlin.sanitizeKotlinIdentifier
+import com.netflix.graphql.dgs.codegen.generators.kotlin.sanitizeKotlinIdentifiers
 import com.netflix.graphql.dgs.codegen.generators.shared.SchemaExtensionsUtils
 import com.netflix.graphql.dgs.codegen.generators.shared.SchemaExtensionsUtils.collectAllFieldDefinitions
 import com.netflix.graphql.dgs.codegen.generators.shared.excludeSchemaTypeExtension
@@ -394,23 +395,25 @@ private fun inputParameters(
     typeLookup: Kotlin2TypeLookup,
     typeName: ClassName,
     inputValueDefinitions: List<InputValueDefinition>,
-): List<ParameterSpec> =
-    inputValueDefinitions.map {
+): List<ParameterSpec> {
+    val kotlinNames = sanitizeKotlinIdentifiers(inputValueDefinitions.map { it.name })
+    return inputValueDefinitions.map {
         val returnType = typeLookup.findReturnType(config.packageNameTypes, it.type)
-        val kotlinName = sanitizeKotlinIdentifier(it.name)
         ParameterSpec
-            .builder(kotlinName, returnType)
+            .builder(kotlinNames.getValue(it.name), returnType)
             .apply {
                 if (returnType.isNullable) {
                     defaultValue("default<%T, %T>(%S)", typeName, returnType, it.name)
                 }
             }.build()
     }
+}
 
 private fun CodeBlock.Builder.addFieldArguments(inputValueDefinitions: List<InputValueDefinition>): CodeBlock.Builder =
     apply {
+        val kotlinNames = sanitizeKotlinIdentifiers(inputValueDefinitions.map { it.name })
         inputValueDefinitions.forEach {
-            add(", %S to %N", it.name, sanitizeKotlinIdentifier(it.name))
+            add(", %S to %N", it.name, kotlinNames.getValue(it.name))
         }
     }
 
