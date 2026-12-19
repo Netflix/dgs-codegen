@@ -6710,6 +6710,7 @@ It takes a title and such.
                 minOrderValue: Decimal! = "1.1"
                 avgOrderValue: Decimal! = 1.12
                 maxOrderValue: Decimal! = 3.14e19
+                preciseOrderValue: Decimal! = 0.1234567890123456789012345
             }
             """.trimIndent()
 
@@ -6737,14 +6738,21 @@ It takes a title and such.
                 .fieldSpecs()[1]
                 .initializer()
                 .toString(),
-        ).isEqualTo("new java.math.BigDecimal(1.12)")
+        ).isEqualTo("new java.math.BigDecimal(\"1.12\")")
         assertThat(
             dataTypes[0]
                 .typeSpec()
                 .fieldSpecs()[2]
                 .initializer()
                 .toString(),
-        ).isEqualTo("new java.math.BigDecimal(3.14E+19)")
+        ).isEqualTo("new java.math.BigDecimal(\"3.14E+19\")")
+        assertThat(
+            dataTypes[0]
+                .typeSpec()
+                .fieldSpecs()[3]
+                .initializer()
+                .toString(),
+        ).isEqualTo("new java.math.BigDecimal(\"0.1234567890123456789012345\")")
         assertCompilesJava(codeGenResult)
     }
 
