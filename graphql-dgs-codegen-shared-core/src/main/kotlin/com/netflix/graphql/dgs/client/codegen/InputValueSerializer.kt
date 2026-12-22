@@ -45,6 +45,8 @@ open class InputValueSerializer(
     private val scalars: Map<Class<*>, Coercing<*, *>> = emptyMap(),
     private val graphQLContext: GraphQLContext = GraphQLContext.getDefault(),
 ) : InputValueSerializerInterface {
+    private val discoveredScalars = DiscoveredScalarMappings()
+
     companion object {
         private val toStringClasses =
             setOf(
@@ -100,6 +102,10 @@ open class InputValueSerializer(
             if (input::class.java == scalar || scalar.isAssignableFrom(input::class.java)) {
                 return Optional.of(scalars[scalar]!!.valueToLiteral(input, graphQLContext, Locale.getDefault()))
             }
+        }
+
+        discoveredScalars.coercingFor(input::class.java)?.let { coercing ->
+            return Optional.of(coercing.valueToLiteral(input, graphQLContext, Locale.getDefault()))
         }
 
         if (input::class in toStringClasses) {
