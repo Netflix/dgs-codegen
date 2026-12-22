@@ -6205,6 +6205,20 @@ It takes a title and such.
     }
 
     @Test
+    fun `documentation distinguishes required arguments from non-null arguments with defaults`() {
+        val schema = "type Query { search(term: String!, limit: Int! = 10, offset: Int): String }"
+        val config = CodeGenConfig(schemas = setOf(schema), generateDocs = true)
+        val doc = CodeGen(config).generate().docFiles.single()
+        val markdown = buildString { doc.writeTo(this) }
+
+        assertThat(markdown).contains(
+            "| term |  | ✅ | String! |",
+            "| limit |  | Optional | Int! |",
+            "| offset |  | Optional | Int |",
+        )
+    }
+
+    @Test
     fun `Can generate documentation`() {
         val schema =
             """
