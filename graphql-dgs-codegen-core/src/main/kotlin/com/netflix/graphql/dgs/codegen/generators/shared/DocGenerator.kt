@@ -78,7 +78,7 @@ class DocGenerator internal constructor(
                 || ${it.name} | ${it.description?.getContent()?.replace(
                     "|",
                     "\\|",
-                ) ?: ""} | ${if (it.type is NonNullType) "✅" else "Optional"} | ${AstPrinter.printAst(it.type)} |
+                ) ?: ""} | ${if (it.type is NonNullType && it.defaultValue == null) "✅" else "Optional"} | ${AstPrinter.printAst(it.type)} |
                 """.trimIndent()
             }.joinToString("\n")}
             """
