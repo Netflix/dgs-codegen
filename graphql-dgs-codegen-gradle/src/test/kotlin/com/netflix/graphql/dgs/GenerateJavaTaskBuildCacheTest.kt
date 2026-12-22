@@ -29,6 +29,8 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
 import java.io.File
 import java.security.MessageDigest
+import java.util.Properties
+import java.util.jar.JarFile
 import java.util.jar.JarOutputStream
 import java.util.zip.ZipEntry
 
@@ -520,6 +522,125 @@ class GenerateJavaTaskBuildCacheTest {
         assertThat(restored.output).doesNotContain("Gradle does not know how file")
         assertThat(docs).isDirectory
         assertThat(outputFingerprints(docs)).isEqualTo(fingerprints)
+    }
+
+    @Test
+    fun generatesAndPackagesTypeMappingsWithTrackedInputs(
+        @TempDir tempDir: File,
+    ) {
+        val projectDir = createProject(tempDir, "type-mappings", "build/output", File(tempDir, "cache"))
+        val resourceName = "META-INF/dgs.codegen.typemappings"
+        writeJar(File(projectDir, "dependency.jar"), resourceName to "Inherited=java.lang.String\n")
+        File(projectDir, "build.gradle").appendText(
+            """
+
+            dependencies { dgsCodegen files('dependency.jar') }
+            generateJava {
+                generateTypeMappings = !providers.gradleProperty('mappingsOff').isPresent()
+                typeMapping = [Zed: 'java.lang.String', Date: providers.gradleProperty('localDateMapping').getOrElse('java.time.LocalDateTime')]
+                if (providers.gradleProperty('overrideMappings').isPresent()) {
+                    exportedTypeMappings = [Date: 'java.time.Instant', Other: 'java.util.Map<java.lang.String, java.lang.Integer>']
+                }
+                if (providers.gradleProperty('emptyMappings').isPresent()) {
+                    exportedTypeMappings = [:]
+                }
+            }
+            """.trimIndent(),
+        )
+        File(projectDir, "src/main/resources/schema/schema.graphqls").appendText("\nscalar Date\ntype MappingExample { date: Date }\n")
+        val generatedFile = File(projectDir, "build/generated/resources/dgs-codegen/$resourceName")
+
+        fun build(vararg args: String): BuildResult = runWithConfigurationCache(projectDir, "--build-cache", *args, "jar")
+
+        fun jarMappings(): Map<String, String>? =
+            JarFile(File(projectDir, "build/libs").listFiles()!!.single()).use { jar ->
+                val entry = jar.getJarEntry(resourceName) ?: return@use null
+                val properties = Properties()
+                jar.getInputStream(entry).use(properties::load)
+                properties.stringPropertyNames().associateWith(properties::getProperty)
+            }
+
+        assertThat(build().task(":generateJava")?.outcome).isEqualTo(SUCCESS)
+        val initialBytes = generatedFile.readBytes()
+        assertThat(generatedFile.readLines()).containsExactly("Date=java.time.LocalDateTime", "Zed=java.lang.String")
+        assertThat(jarMappings()).containsExactlyInAnyOrderEntriesOf(
+            mapOf("Date" to "java.time.LocalDateTime", "Zed" to "java.lang.String"),
+        )
+        val unchanged = build()
+        assertThat(unchanged.task(":generateJava")?.outcome).isEqualTo(UP_TO_DATE)
+        assertThat(unchanged.output).contains("Reusing configuration cache.")
+
+        assertThat(build("--rerun-tasks").task(":generateJava")?.outcome).isEqualTo(SUCCESS)
+        assertThat(generatedFile.readBytes()).isEqualTo(initialBytes)
+        assertThat(build("-PlocalDateMapping=java.time.LocalDate").task(":generateJava")?.outcome).isEqualTo(SUCCESS)
+        assertThat(jarMappings()).containsExactlyInAnyOrderEntriesOf(
+            mapOf("Date" to "java.time.LocalDate", "Zed" to "java.lang.String"),
+        )
+        assertThat(build("-PoverrideMappings").task(":generateJava")?.outcome).isEqualTo(SUCCESS)
+        assertThat(jarMappings()).containsExactlyInAnyOrderEntriesOf(
+            mapOf("Date" to "java.time.Instant", "Other" to "java.util.Map<java.lang.String, java.lang.Integer>"),
+        )
+        val localModel =
+            File(
+                generatedOutput(projectDir, "build/output"),
+                "com/netflix/testproject/graphql/types/MappingExample.java",
+            )
+        assertThat(localModel.readText()).contains("import java.time.LocalDateTime;")
+
+        val consumer = File(tempDir, "consumer").also { it.mkdirs() }
+        val libraryJar = File(projectDir, "build/libs").listFiles()!!.single()
+        File(consumer, "settings.gradle").writeText("rootProject.name = 'consumer'")
+        File(consumer, "build.gradle").writeText(
+            """
+            plugins { id 'com.netflix.dgs.codegen' }
+            codegen.clientCoreConventionsEnabled = false
+            dependencies { dgsCodegen files('${libraryJar.invariantSeparatorsPath}') }
+            """.trimIndent(),
+        )
+        val consumerSchema = File(consumer, "src/main/resources/schema/consumer.graphqls")
+        consumerSchema.parentFile.mkdirs()
+        consumerSchema.writeText("type Consumer { date: Date }")
+        assertThat(run(consumer, "generateJava").task(":generateJava")?.outcome).isEqualTo(SUCCESS)
+        val consumerModel =
+            File(
+                consumer,
+                "build/generated/sources/dgs-codegen/com/netflix/dgs/codegen/generated/types/Consumer.java",
+            )
+        assertThat(consumerModel.readText()).contains("import java.time.Instant;")
+
+        assertThat(build("-PemptyMappings").task(":generateJava")?.outcome).isEqualTo(SUCCESS)
+        assertThat(jarMappings()).isEmpty()
+        assertThat(build("-PmappingsOff").task(":generateJava")?.outcome).isEqualTo(SUCCESS)
+        assertThat(generatedFile).doesNotExist()
+        assertThat(jarMappings()).isNull()
+
+        assertThat(build().task(":generateJava")?.outcome).isEqualTo(FROM_CACHE)
+        assertThat(generatedFile.readBytes()).isEqualTo(initialBytes)
+        assertThat(jarMappings()).containsExactlyInAnyOrderEntriesOf(
+            mapOf("Date" to "java.time.LocalDateTime", "Zed" to "java.lang.String"),
+        )
+    }
+
+    @Test
+    fun keepsManualTypeMappingResourcesWhenGenerationIsDisabled(
+        @TempDir tempDir: File,
+    ) {
+        val projectDir = createProject(tempDir, "manual-mappings", "build/output", File(tempDir, "cache"))
+        val resourceName = "META-INF/dgs.codegen.typemappings"
+        val manual = File(projectDir, "src/main/resources/$resourceName")
+        manual.parentFile.mkdirs()
+        manual.writeText("Date=java.time.Instant\n")
+
+        val result = runWithConfigurationCache(projectDir, "processResources")
+        assertThat(result.task(":generateJava")).isNull()
+        assertThat(File(projectDir, "build/resources/main/$resourceName").readText()).isEqualTo(manual.readText())
+        assertThat(runWithConfigurationCache(projectDir, "jar").task(":jar")?.outcome).isEqualTo(SUCCESS)
+        JarFile(File(projectDir, "build/libs").listFiles()!!.single()).use { jar ->
+            val entry = jar.getJarEntry(resourceName)
+            assertThat(entry).isNotNull()
+            assertThat(jar.getInputStream(entry).bufferedReader().use { it.readText() }).isEqualTo(manual.readText())
+        }
+        assertThat(File(projectDir, "build/generated/resources/dgs-codegen/$resourceName")).doesNotExist()
     }
 
     @Test
