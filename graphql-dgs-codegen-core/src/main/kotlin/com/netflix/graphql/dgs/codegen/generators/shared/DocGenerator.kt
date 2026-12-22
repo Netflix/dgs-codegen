@@ -226,9 +226,14 @@ class DocGenerator internal constructor(
 
     private fun getMockGQLValueAsAST(type: Type<*>?): String = AstPrinter.printAst(getMockGQLValue(type))
 
-    private fun getMockGQLValue(type: Type<*>?): Value<*> {
+    private fun getMockGQLValue(type: Type<*>?): Value<*> = getMockGQLValue(type, emptySet()) ?: NullValue.of()
+
+    private fun getMockGQLValue(
+        type: Type<*>?,
+        inputPath: Set<String>,
+    ): Value<*>? {
         if (TypeUtil.isWrapped(type)) {
-            return getMockGQLValue(TypeUtil.unwrapAll(type))
+            return getMockGQLValue(TypeUtil.unwrapAll(type), inputPath)
         }
 
         if (type is TypeName) {
@@ -254,7 +259,7 @@ class DocGenerator internal constructor(
                 }
 
                 else -> {
-                    getSchemaTypeMockValue(type)
+                    getSchemaTypeMockValue(type, inputPath)
                 }
             }
         }
@@ -262,7 +267,10 @@ class DocGenerator internal constructor(
         return NullValue.of()
     }
 
-    private fun getSchemaTypeMockValue(type: TypeName): Value<*> {
+    private fun getSchemaTypeMockValue(
+        type: TypeName,
+        inputPath: Set<String>,
+    ): Value<*>? {
         val typeDef: Definition<*>? =
             document.definitions?.firstOrNull {
                 when (it) {
@@ -279,7 +287,21 @@ class DocGenerator internal constructor(
         if (typeDef is EnumTypeDefinition) {
             return EnumValue(typeDef.enumValueDefinitions.random().name)
         } else if (typeDef is InputObjectTypeDefinition) {
-            return ObjectValue(typeDef.inputValueDefinitions.map { ObjectField(it.name, getMockGQLValue(it.type)) })
+            if (type.name in inputPath) return null
+            val path = inputPath + type.name
+            val fields =
+                typeDef.inputValueDefinitions.map { field ->
+                    // Propagate a cycle through required fields until a list or nullable field can end it.
+                    val fieldType = field.type
+                    val value =
+                        getMockGQLValue(fieldType, path) ?: when {
+                            fieldType is ListType || (fieldType is NonNullType && fieldType.type is ListType) -> ArrayValue(emptyList())
+                            fieldType !is NonNullType -> NullValue.of()
+                            else -> return null
+                        }
+                    ObjectField(field.name, value)
+                }
+            return ObjectValue(fields)
         }
 
         return NullValue.of()
