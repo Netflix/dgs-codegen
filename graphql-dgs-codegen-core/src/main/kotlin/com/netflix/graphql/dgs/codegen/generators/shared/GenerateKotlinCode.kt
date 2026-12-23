@@ -41,7 +41,11 @@ fun generateKotlinCode(
             }
 
             is IntValue -> {
-                CodeBlock.of("%L", value.value)
+                if (type.className.canonicalName == STRING.canonicalName) {
+                    CodeBlock.of("%S", value.value.toString())
+                } else {
+                    CodeBlock.of("%L", value.value)
+                }
             }
 
             is StringValue -> {

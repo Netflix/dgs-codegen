@@ -1878,6 +1878,33 @@ class KotlinCodeGenTest {
         assertCompilesKotlin(codeGenResult)
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = [false, true])
+    fun generateNumericIdDefaultsAsStrings(nullableClasses: Boolean) {
+        val schema =
+            """
+            input Filter {
+                userId: ID = 42
+                ids: [ID!] = [7, "eight", 9007199254740993]
+                count: Int = 42
+            }
+            """.trimIndent()
+
+        val result =
+            CodeGen(
+                CodeGenConfig(
+                    schemas = setOf(schema),
+                    packageName = BASE_PACKAGE_NAME,
+                    language = Language.KOTLIN,
+                    generateKotlinNullableClasses = nullableClasses,
+                ),
+            ).generate()
+
+        val source = (if (nullableClasses) result.kotlinInputTypes else result.kotlinDataTypes).single().toString()
+        assertThat(source).contains("\"42\"").contains("""listOf("7", "eight", "9007199254740993")""")
+        assertCompilesKotlin(result)
+    }
+
     @Test
     fun generateInputWithDefaultValueForStringArray() {
         val schema =
