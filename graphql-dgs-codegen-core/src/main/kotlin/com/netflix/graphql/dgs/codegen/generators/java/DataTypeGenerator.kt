@@ -261,7 +261,11 @@ class InputTypeGenerator internal constructor(
             }
 
             is IntValue -> {
-                CodeBlock.of("\$L", value.value)
+                if (type == ClassName.get(String::class.java)) {
+                    CodeBlock.of("\$S", value.value.toString())
+                } else {
+                    CodeBlock.of("\$L", value.value)
+                }
             }
 
             is StringValue -> {

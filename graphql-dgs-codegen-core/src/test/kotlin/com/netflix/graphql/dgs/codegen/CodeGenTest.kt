@@ -2195,6 +2195,27 @@ class CodeGenTest {
     }
 
     @Test
+    fun generateNumericIdDefaultsAsStrings() {
+        val schema =
+            """
+            input Filter {
+                userId: ID = 42
+                ids: [ID!] = [7, "eight", 9007199254740993]
+                count: Int = 42
+            }
+            """.trimIndent()
+
+        val result = CodeGen(CodeGenConfig(schemas = setOf(schema), packageName = BASE_PACKAGE_NAME)).generate()
+        val type = result.javaDataTypes.single().typeSpec()
+        val fields = type.fieldSpecs().associateBy { it.name() }
+        assertThat(fields.getValue("userId").initializer().toString()).isEqualTo("\"42\"")
+        val ids = fields.getValue("ids").initializer().toString()
+        assertThat(ids).isEqualTo("java.util.Arrays.asList(\"7\", \"eight\", \"9007199254740993\")")
+        assertThat(fields.getValue("count").initializer().toString()).isEqualTo("42")
+        assertCompilesJava(result)
+    }
+
+    @Test
     fun generateInputWithDefaultValueForArray() {
         val schema =
             """
