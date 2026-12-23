@@ -203,8 +203,8 @@ class KotlinConstantsGenerator internal constructor(
     private fun addFieldName(
         constantsType: TypeSpec.Builder,
         name: String,
+        kotlinName: String = sanitizeKotlinIdentifier(name),
     ) {
-        val kotlinName = sanitizeKotlinIdentifier(name)
         constantsType.addProperty(
             PropertySpec
                 .builder(kotlinName.capitalized(), String::class)
@@ -221,8 +221,9 @@ class KotlinConstantsGenerator internal constructor(
         val inputFields = field.inputValueDefinitions
         if (inputFields.isNotEmpty()) {
             val inputConstantsType = createConstantTypeBuilder(config, field.name + "_INPUT_ARGUMENT")
+            val kotlinNames = sanitizeKotlinIdentifiers(inputFields.map { it.name })
             inputFields.forEach { inputField ->
-                addFieldName(inputConstantsType, inputField.name)
+                addFieldName(inputConstantsType, inputField.name, kotlinNames.getValue(inputField.name))
             }
             constantsType.addType(inputConstantsType.build())
         }
