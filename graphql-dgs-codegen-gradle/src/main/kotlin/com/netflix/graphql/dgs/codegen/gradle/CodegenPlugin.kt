@@ -61,6 +61,11 @@ class CodegenPlugin : Plugin<Project> {
         addDependencyLock(project, codegenExtension)
 
         project.afterEvaluate { p ->
+            if (generateJavaTaskProvider.get().generateTypeMappings) {
+                val typeMappingsDir = generateJavaTaskProvider.flatMap(GenerateJavaTask::generatedTypeMappingsDirectory)
+                mainSourceSet.resources.srcDir(p.files(typeMappingsDir).builtBy(generateJavaTaskProvider))
+            }
+
             if (codegenExtension.clientCoreConventionsEnabled.getOrElse(true)) {
                 logger.info("Applying CodegenPlugin Client Utils conventions.")
                 ClientUtilsConventions.apply(

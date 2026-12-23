@@ -47,6 +47,32 @@ generateJava {
 
 Explicit output directories take precedence over `generatedSourcesDir`, including later changes to that root.
 
+## Exporting type mappings from a shared-schema library
+
+A shared-schema library can generate the `META-INF/dgs.codegen.typemappings` resource for downstream DGS Codegen consumers:
+
+```groovy
+generateJava {
+    typeMapping = [BigDecimal: 'java.math.BigDecimal']
+    generateTypeMappings = true
+}
+```
+
+The file is generated under `build/generated/resources/dgs-codegen` and included in the main resources and library JAR.
+By default, only the library's explicitly configured `typeMapping` entries are exported. Mappings inherited from `dgsCodegen` dependencies are excluded.
+To select a different set of exported mappings without changing local code generation, set `exportedTypeMappings`:
+
+```groovy
+generateJava {
+    generateTypeMappings = true
+    exportedTypeMappings = [BigDecimal: 'java.math.BigDecimal', Money: 'com.example.Money']
+}
+```
+
+`exportedTypeMappings` replaces the entire exported set, including when it is empty.
+Consumers continue to read the resource from their `dgsCodegen` dependencies.
+Generation is disabled by default, so existing manually maintained resources are supported. Remove a manually maintained mapping resource before enabling generation to avoid duplicate JAR entries.
+
 ## Generated documentation
 
 The Gradle plugin can generate Markdown documentation by setting `generateDocs = true` in the `generateJava` task configuration.

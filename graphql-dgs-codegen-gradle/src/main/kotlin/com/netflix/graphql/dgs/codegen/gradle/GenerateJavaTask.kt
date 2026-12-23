@@ -26,6 +26,7 @@ import org.gradle.api.DefaultTask
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.Directory
 import org.gradle.api.file.FileCollection
+import org.gradle.api.file.RegularFile
 import org.gradle.api.model.ObjectFactory
 import org.gradle.api.plugins.JavaPlugin
 import org.gradle.api.provider.ListProperty
@@ -34,6 +35,7 @@ import org.gradle.api.provider.Provider
 import org.gradle.api.provider.ProviderFactory
 import org.gradle.api.tasks.*
 import org.jetbrains.kotlin.gradle.plugin.KotlinPluginWrapper
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.*
 import java.util.jar.JarFile
@@ -85,6 +87,18 @@ open class GenerateJavaTask
         @get:org.gradle.api.tasks.Optional
         protected val trackedGeneratedDocsDirectory: Provider<Directory>
             get() = if (generateDocs) generatedDocsDirectory else absentDocsDirectory
+
+        @get:Internal
+        val generatedTypeMappingsDirectory: Provider<Directory> =
+            project.layout.buildDirectory.dir("generated/resources/dgs-codegen")
+
+        private val typeMappingsFile = generatedTypeMappingsDirectory.map { it.file("META-INF/dgs.codegen.typemappings") }
+        private val absentTypeMappingsFile: Provider<RegularFile> = objectFactory.fileProperty()
+
+        @get:OutputFile
+        @get:org.gradle.api.tasks.Optional
+        protected val trackedTypeMappingsFile: Provider<RegularFile>
+            get() = if (generateTypeMappings) typeMappingsFile else absentTypeMappingsFile
 
         @get:Internal
         var schemaPaths: MutableList<Any> = mutableListOf("${project.projectDir}/src/main/resources/schema")
@@ -161,6 +175,14 @@ open class GenerateJavaTask
 
         @Input
         var typeMapping = mutableMapOf<String, String>()
+
+        @Input
+        var generateTypeMappings = false
+
+        /** Replaces the exported mapping set when supplied. Null exports the local typeMapping. */
+        @Input
+        @org.gradle.api.tasks.Optional
+        var exportedTypeMappings: Map<String, String>? = null
 
         @Input
         var generateBoxedTypes = false
@@ -346,6 +368,10 @@ open class GenerateJavaTask
                 generatedDocsDirectory.get().asFile.deleteRecursively()
             }
 
+            if (!generateTypeMappings) {
+                typeMappingsFile.get().asFile.delete()
+            }
+
             val schemaJarFilesFromDependencies = dgsCodegenClasspath.files.toList()
             val resolvedSchemaFiles =
                 schemaFiles.files
@@ -410,5 +436,27 @@ open class GenerateJavaTask
 
             val codegen = CodeGen(config)
             codegen.generate()
+
+            if (generateTypeMappings) {
+                writeTypeMappings()
+            }
+        }
+
+        private fun writeTypeMappings() {
+            val properties = Properties().apply { putAll(exportedTypeMappings ?: typeMapping) }
+            val serialized = ByteArrayOutputStream().also { properties.store(it, null) }
+            // Properties.store escapes keys and values for Properties.load, but adds a timestamp
+            // and does not guarantee ordering. Remove the header and sort the property lines.
+            val lines =
+                serialized
+                    .toString(Charsets.ISO_8859_1)
+                    .lineSequence()
+                    .drop(1)
+                    .filter { it.isNotEmpty() }
+                    .sorted()
+                    .toList()
+            val output = typeMappingsFile.get().asFile
+            output.parentFile.mkdirs()
+            output.writeText(lines.joinToString("\n", postfix = if (lines.isEmpty()) "" else "\n"), Charsets.ISO_8859_1)
         }
     }
