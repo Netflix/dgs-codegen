@@ -21,6 +21,7 @@ package com.netflix.graphql.dgs.codegen.generators.shared
 import com.netflix.graphql.dgs.codegen.SchemaIndex
 import com.netflix.graphql.dgs.codegen.generators.kotlin2.logger
 import java.time.Instant
+import javax.lang.model.SourceVersion
 
 internal sealed class GenericSymbol(
     open val index: Int,
@@ -156,3 +157,24 @@ internal fun findSchemaTypeMapping(
 internal val generatedDate: String = Instant.now().toString()
 
 internal const val JAKARTA_GENERATED_ANNOTATION = "jakarta.annotation.Generated"
+
+/**
+ * Resolves a class name using [bestGuess], falling back to splitting a valid JVM qualified name on
+ * its last dot when the simple class name starts with a lowercase character.
+ */
+internal inline fun <T> parseClassName(
+    name: String,
+    bestGuess: (String) -> T,
+    create: (packageName: String, simpleName: String) -> T,
+): T =
+    try {
+        bestGuess(name)
+    } catch (e: IllegalArgumentException) {
+        if (!SourceVersion.isName(name)) {
+            throw e
+        }
+        val lastDot = name.lastIndexOf('.')
+        val packageName = if (lastDot >= 0) name.substring(0, lastDot) else ""
+        val simpleName = if (lastDot >= 0) name.substring(lastDot + 1) else name
+        create(packageName, simpleName)
+    }

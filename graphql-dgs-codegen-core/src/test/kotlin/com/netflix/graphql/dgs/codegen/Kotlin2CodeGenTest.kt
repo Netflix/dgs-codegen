@@ -291,6 +291,36 @@ class Kotlin2CodeGenTest {
         }
     }
 
+    @Test
+    fun `Use mapped type name when mapped to lowercase JVM class name`() {
+        val schema =
+            """
+            scalar Mapped
+
+            type Result {
+                value: Mapped
+                requiredValue: Mapped!
+            }
+            """.trimIndent()
+
+        val result =
+            CodeGen(
+                CodeGenConfig(
+                    schemas = setOf(schema),
+                    packageName = BASE_PACKAGE_NAME,
+                    language = Language.KOTLIN,
+                    generateKotlinNullableClasses = true,
+                    typeMapping = mapOf("Mapped" to "example.external.myType"),
+                ),
+            ).generate()
+
+        val fileSpec = result.kotlinDataTypes.single()
+        val resultType = fileSpec.members.single() as TypeSpec
+        assertThat(resultType.propertySpecs[0].type.toString()).isEqualTo("() -> example.`external`.myType?")
+        assertThat(resultType.propertySpecs[1].type.toString()).isEqualTo("() -> example.`external`.myType")
+        assertThat(fileSpec.toString()).contains("import example.`external`.myType")
+    }
+
     private fun generateClient(schema: String): CodeGenResult =
         CodeGen(
             CodeGenConfig(
