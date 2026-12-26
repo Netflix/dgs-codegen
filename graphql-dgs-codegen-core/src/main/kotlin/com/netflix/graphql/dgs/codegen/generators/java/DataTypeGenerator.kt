@@ -284,6 +284,8 @@ class InputTypeGenerator internal constructor(
             is ArrayValue -> {
                 if (value.values.isEmpty()) {
                     CodeBlock.of("\$T.emptyList()", Collections::class.java)
+                } else if (value.values.size == 1 && value.values.first() is NullValue) {
+                    CodeBlock.of("\$T.singletonList(null)", Collections::class.java)
                 } else {
                     CodeBlock.of(
                         "\$T.asList(\$L)",

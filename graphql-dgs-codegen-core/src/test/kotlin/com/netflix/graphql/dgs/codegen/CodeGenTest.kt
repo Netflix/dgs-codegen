@@ -2253,6 +2253,40 @@ class CodeGenTest {
     }
 
     @Test
+    fun generateInputWithDefaultNullElementValueForArray() {
+        val schema =
+            """
+            input SomeType {
+                names: [String] = [null]
+            }
+            """.trimIndent()
+
+        val codeGenResult = CodeGen(CodeGenConfig(schemas = setOf(schema), packageName = BASE_PACKAGE_NAME)).generate()
+        val (dataTypes) = codeGenResult
+        assertThat(dataTypes).hasSize(1)
+
+        val data = dataTypes[0]
+        assertThat(data.packageName()).isEqualTo(TYPES_PACKAGE_NAME)
+
+        val type = data.typeSpec()
+        assertThat(type.name()).isEqualTo("SomeType")
+
+        val fields = type.fieldSpecs()
+        assertThat(fields).hasSize(1)
+
+        val colorField = fields[0]
+        assertThat(colorField.name()).isEqualTo("names")
+        assertThat(colorField.initializer().toString()).isEqualTo("java.util.Collections.singletonList(null)")
+
+        val compilation = assertCompilesJava(codeGenResult)
+        val someTypeClass = CodegenTestClassLoader(compilation, javaClass.classLoader).loadClass("$TYPES_PACKAGE_NAME.SomeType")
+        val instance = someTypeClass.getDeclaredConstructor().newInstance()
+        val getter = someTypeClass.getMethod("getNames")
+        @Suppress("UNCHECKED_CAST")
+        assertThat(getter.invoke(instance) as List<String?>).containsExactly(null)
+    }
+
+    @Test
     fun generateInputWithDefaultIntValueForArray() {
         val schema =
             """
